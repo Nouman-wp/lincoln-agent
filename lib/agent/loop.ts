@@ -6,6 +6,14 @@ import type { AgentEvent, Mode, Step, Turn } from "./types";
 
 const MAX_STEPS = 5;
 const FIRST_TOKEN_MS = 5000;
+const MAX_WAIT_MS = 6000;
+
+/** Milliseconds until a rate limit clears, read from the provider's message. */
+function waitFor(message: string) {
+  const m = message.match(/try again in (?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i);
+  if (!m) return undefined;
+  return Number(m[1] ?? 0) * 60_000 + Number(m[2] ?? 0) * (m[3] === "ms" ? 1 : 1000);
+}
 
 export type Trace = { name: string; kind: "llm" | "tool"; start: number; end: number; input: unknown; output: unknown };
 
@@ -22,8 +30,8 @@ async function* callModel(p: Provider, mode: Mode, messages: ModelMessage[], las
     messages,
     tools,
     toolChoice: last ? "none" : "auto",
-    maxOutputTokens: mode === "voice" ? 700 : 1800,
-    maxRetries: hasBackup ? 0 : 2,
+    maxOutputTokens: mode === "voice" ? 500 : 1500,
+    maxRetries: 0,
     abortSignal: signal,
     timeout: { firstChunkMs: hasBackup ? FIRST_TOKEN_MS : 20000 },
     providerOptions: p.options as never,
@@ -47,6 +55,9 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
     return;
   }
   let active = 0;
+  let retried = false;
+  let waited = false;
+  let clearsIn = Infinity;
   let firstMs = 0;
 
   for (let step = 0; step < MAX_STEPS; step++) {
@@ -54,6 +65,7 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
     let text = "";
     let calls: ToolCallPart[] = [];
     const t0 = Date.now();
+    if (last) messages.push({ role: "user", content: "Answer now from the results above. If they do not contain it, say so." });
 
     for (;;) {
       const p = queue[active];
@@ -70,7 +82,27 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
         if (signal.aborted) return;
         console.error(`[agent] ${p.id} failed:`, error instanceof Error ? error.message : error);
         // Once words are on screen, switching models would repeat them.
+        const reason = error instanceof Error ? error.message : "";
+        clearsIn = Math.min(clearsIn, waitFor(reason) ?? Infinity);
+        const garbled = /pars|tool choice|tool call|tool_choice/i.test(reason);
+        if (!text && garbled && !retried) {
+          retried = true;
+          calls = [];
+          continue;
+        }
+        if (!text && active === queue.length - 1 && !waited && clearsIn <= MAX_WAIT_MS) {
+          waited = true;
+          await new Promise((r) => setTimeout(r, clearsIn + 200));
+          clearsIn = Infinity;
+          calls = [];
+          active = 0;
+          continue;
+        }
         if (text || active === queue.length - 1) {
+          if (!text && clearsIn < 120_000) {
+            yield { type: "error", message: `Too many questions at once. Please try again in ${Math.ceil(clearsIn / 1000)} seconds.` };
+            return;
+          }
           yield { type: "error", message: "The model is busy right now. Please try again in a moment." };
           return;
         }

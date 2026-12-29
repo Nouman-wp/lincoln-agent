@@ -19,9 +19,12 @@ export function providers(): Provider[] {
   }
   if (process.env.GROQ_API_KEY) {
     const groq = createGroq();
-    for (const id of ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]) {
-      out.push({ id, model: groq(id), options: { groq: { reasoningEffort: "low", reasoningFormat: "hidden" } }, cache: false });
+    for (const id of ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]) {
+      const reasoningEffort = id.startsWith("qwen") ? "none" : "low";
+      out.push({ id, model: groq(id), options: { groq: { reasoningEffort, reasoningFormat: "hidden" } }, cache: false });
     }
   }
-  return out;
+  // Set AGENT_MODEL to test a single model on its own.
+  const only = process.env.AGENT_MODEL;
+  return only ? out.filter((p) => p.id === only) : out;
 }

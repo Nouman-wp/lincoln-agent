@@ -10,6 +10,8 @@ function facts() {
   const status = all("SELECT status, COUNT(*) n FROM bom GROUP BY 1 ORDER BY 2 DESC");
   const units = all("SELECT unit, COUNT(*) n FROM bom WHERE unit IS NOT NULL GROUP BY 1 ORDER BY 2 DESC");
   const top = all("SELECT trade, direct_cost c, lines FROM trade_summary ORDER BY 2 DESC LIMIT 10");
+  const sources = all("SELECT excel_row r, col, value FROM sheet_text WHERE tab = 'Sources' AND excel_row BETWEEN 5 AND 14 ORDER BY excel_row, col")
+    .map((r) => (r.col === "A" ? `- ${r.value}: ` : `${r.value}\n`)).join("").trim();
   return `- BOM: ${t.n} lines, total ${money(t.a)}; material ${money(t.m)}, labour ${money(t.l)}, ${Number(t.h).toLocaleString("en-US", { maximumFractionDigits: 0 })} labour hours.
 - Blank on BOM: qty on ${t.noqty} lines; material_rate on ${t.norate} (${t.norateq} of them have a quantity); trade on ${t.notrade}; category on every line. ${t.trades} distinct trade names.
 - Workbook: 335 tabs (Estimate, BOM, Sources and 332 trade tabs).
@@ -17,6 +19,7 @@ function facts() {
 - Lines by unit: ${list(units, (r) => `${r.unit} ${r.n}`)}.
 - Top trade tabs by direct cost: ${list(top, (r) => `${r.trade} ${money(r.c)} (${r.lines} lines)`)}.
 - Overhead, margin, contingency and allowances are blank, so bid total = direct cost = ${money(t.a)} (trade tabs sum 2 cents higher from rounding).
+${sources}
 - Sources says 11,190 bill rows; the BOM tab holds ${t.n}. Mention this only if asked about row counts.`;
 }
 
@@ -30,7 +33,11 @@ Rates are USD; labour_rate is per hour. amount = qty x unit_rate, rounded.`;
 
 const RULES = `Rules:
 - Every figure must come from a tool result or the facts below. Never estimate, and never do arithmetic yourself: put it in SQL.
-- Match text loosely: item LIKE '%grab bar%' (case-insensitive). Trade names overlap, e.g. Plumbing, Plumbing fixtures, Site plumbing. A bare trade name means that exact tab; mention related tabs when they matter.
+- A bare trade name means exactly that trade: "plumbing lines" is trade = 'Plumbing', never LIKE '%plumbing%', because Plumbing fixtures and Site plumbing are separate trades.
+- Match items loosely: item LIKE '%grab bar%' (case-insensitive). The sheet uses US terms, so translate first: lift is elevator, tap is faucet, skirting is baseboard, plasterboard is gypsum board. Avoid short words that sit inside others.
+- For a question about a line number, always SELECT its item, size and trade too, and name the item in the answer.
+- Several lines can describe the same physical thing. When asked how many of something there are, list the matching lines with their quantities and sizes instead of one blind sum, and say they may overlap.
+- Averages include zero values and skip blanks unless the user says otherwise.
 - Never sum qty across different units; group by unit.
 - Select only the columns you need and use LIMIT for lists. Get everything in one query when you can, and make independent calls together.
 - "Most expensive item" means highest amount on a line unless the user says unit price.

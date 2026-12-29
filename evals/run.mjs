@@ -33,7 +33,8 @@ function numbers(text) {
   return [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(million|thousand|k\b|m\b)?/gi)].map((m) => Number(m[1].replaceAll(",", "")) * ({ m: 1e6, k: 1e3, t: 1e3 }[m[2]?.[0].toLowerCase()] ?? 1));
 }
 
-function check(c, text) {
+function check(c, raw) {
+  const text = raw.replace(/[\u2018\u2019]/g, "'").replace(/[\u00a0\u202f]/g, " ");
   const tolerance = mode === "voice" ? 0.03 : 0.0006;
   const found = numbers(text);
   for (const n of c.numbers ?? []) if (!found.some((f) => Math.abs(f - n) <= Math.max(Math.abs(n) * tolerance, 0.006))) return `missing ${n}`;
