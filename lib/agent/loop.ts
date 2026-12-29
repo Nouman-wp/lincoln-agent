@@ -37,13 +37,20 @@ async function* callModel(p: Provider, mode: Mode, messages: ModelMessage[], las
     providerOptions: p.options as never,
     onError: () => {},
   });
+  let held = "";
   for await (const part of result.stream) {
-    if (part.type === "text-delta") yield { text: part.text };
+    if (part.type === "text-delta") {
+      // This model can leave a stray thinking block in its text, so hold it back and clean it.
+      if (p.leaksThinking) held += part.text;
+      else yield { text: part.text };
+    }
     else if (part.type === "tool-call")
       yield { call: { type: "tool-call", toolCallId: part.toolCallId, toolName: part.toolName, input: part.input } };
     else if (part.type === "error") throw part.error;
     else if (part.type === "abort") throw new Error("The model took too long.");
   }
+  const rest = held.split("</think>").at(-1)!.replace("<think>", "").trimStart();
+  if (rest) yield { text: rest };
 }
 
 export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, trace: Trace[]): AsyncGenerator<AgentEvent> {
