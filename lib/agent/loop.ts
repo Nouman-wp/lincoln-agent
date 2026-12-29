@@ -1,0 +1,114 @@
+import { streamText, type ModelMessage, type ToolCallPart, type ToolResultPart } from "ai";
+import { providers, type Provider } from "./models";
+import { systemPrompt } from "./prompt";
+import { forModel, runTool, tools } from "./tools";
+import type { AgentEvent, Mode, Step, Turn } from "./types";
+
+const MAX_STEPS = 5;
+const FIRST_TOKEN_MS = 5000;
+
+export type Trace = { name: string; kind: "llm" | "tool"; start: number; end: number; input: unknown; output: unknown };
+
+type Chunk = { text: string } | { call: ToolCallPart };
+
+async function* callModel(p: Provider, mode: Mode, messages: ModelMessage[], last: boolean, hasBackup: boolean, signal: AbortSignal): AsyncGenerator<Chunk> {
+  const result = streamText({
+    model: p.model,
+    instructions: {
+      role: "system",
+      content: systemPrompt(mode, p.cache),
+      ...(p.cache && { providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } }),
+    },
+    messages,
+    tools,
+    toolChoice: last ? "none" : "auto",
+    maxOutputTokens: mode === "voice" ? 700 : 1800,
+    maxRetries: hasBackup ? 0 : 2,
+    abortSignal: signal,
+    timeout: { firstChunkMs: hasBackup ? FIRST_TOKEN_MS : 20000 },
+    providerOptions: p.options as never,
+    onError: () => {},
+  });
+  for await (const part of result.stream) {
+    if (part.type === "text-delta") yield { text: part.text };
+    else if (part.type === "tool-call")
+      yield { call: { type: "tool-call", toolCallId: part.toolCallId, toolName: part.toolName, input: part.input } };
+    else if (part.type === "error") throw part.error;
+    else if (part.type === "abort") throw new Error("The model took too long.");
+  }
+}
+
+export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, trace: Trace[]): AsyncGenerator<AgentEvent> {
+  const started = performance.now();
+  const messages: ModelMessage[] = turns.map((t) => ({ role: t.role, content: t.content }));
+  const queue = providers();
+  if (!queue.length) {
+    yield { type: "error", message: "No model key is configured on the server." };
+    return;
+  }
+  let active = 0;
+  let firstMs = 0;
+
+  for (let step = 0; step < MAX_STEPS; step++) {
+    const last = step === MAX_STEPS - 1;
+    let text = "";
+    let calls: ToolCallPart[] = [];
+    const t0 = Date.now();
+
+    for (;;) {
+      const p = queue[active];
+      try {
+        for await (const chunk of callModel(p, mode, messages, last, active < queue.length - 1, signal)) {
+          if ("text" in chunk) {
+            firstMs ||= performance.now() - started;
+            text += chunk.text;
+            yield { type: "text", text: chunk.text };
+          } else calls.push(chunk.call);
+        }
+        break;
+      } catch (error) {
+        if (signal.aborted) return;
+        console.error(`[agent] ${p.id} failed:`, error instanceof Error ? error.message : error);
+        // Once words are on screen, switching models would repeat them.
+        if (text || active === queue.length - 1) {
+          yield { type: "error", message: "The model is busy right now. Please try again in a moment." };
+          return;
+        }
+        calls = [];
+        active++;
+      }
+    }
+    trace.push({ name: queue[active].id, kind: "llm", start: t0, end: Date.now(), input: messages.slice(-2), output: { text, calls } });
+
+    if (!calls.length) {
+      if (!text.trim()) yield { type: "error", message: "I could not work that one out. Try rephrasing it." };
+      else yield { type: "done", model: queue[active].id, ms: Math.round(performance.now() - started), firstMs: Math.round(firstMs) };
+      return;
+    }
+
+    const results: ToolResultPart[] = [];
+    for (const call of calls) {
+      const start = Date.now();
+      const t = performance.now();
+      const done: Step = { tool: call.toolName, input: call.input as Step["input"], rows: [], total: 0, ms: 0 };
+      let value: string;
+      try {
+        const out = runTool(call.toolName, call.input);
+        value = forModel(out);
+        done.rows = out.rows.slice(0, 20);
+        done.total = out.total;
+      } catch (error) {
+        done.error = error instanceof Error ? error.message : String(error);
+        value = `Error: ${done.error}. Fix it and try again.`;
+      }
+      done.ms = Math.round((performance.now() - t) * 10) / 10;
+      trace.push({ name: call.toolName, kind: "tool", start, end: Date.now(), input: call.input, output: value });
+      results.push({ type: "tool-result", toolCallId: call.toolCallId, toolName: call.toolName, output: { type: "text", value } });
+      yield { type: "step", step: done };
+    }
+    messages.push(
+      { role: "assistant", content: [...(text ? [{ type: "text" as const, text }] : []), ...calls] },
+      { role: "tool", content: results },
+    );
+  }
+}
