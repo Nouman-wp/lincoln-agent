@@ -30,7 +30,15 @@
   --danger: #b3361b;
   --green: #20e284;
   --teal: #094142;
-  --figure: #2a3033;
+  --tum: #c4f2da;
+  --limb: #0d5552;
+  --prop: #2a3436;
+  --glass: rgb(255 255 255 / 0.55);
+  --glass-hi: rgb(255 255 255 / 0.95);
+  --glass-line: rgb(9 65 66 / 0.12);
+  --glass-drop: rgb(9 65 66 / 0.12);
+  --sheen: rgb(32 226 132 / 0.2);
+  --wash: 0.13;
   --face: #0b1214;
   --code-key: #0b6e4f;
   --code-str: #8a4b12;
@@ -49,7 +57,15 @@
   --on-brand: #062b1b;
   --danger: #ff8b6b;
   --teal: #11736c;
-  --figure: #c9d0ce;
+  --tum: #d3f5e3;
+  --limb: #178a80;
+  --prop: #57646a;
+  --glass: rgb(255 255 255 / 0.065);
+  --glass-hi: rgb(255 255 255 / 0.2);
+  --glass-line: rgb(255 255 255 / 0.1);
+  --glass-drop: rgb(0 0 0 / 0.4);
+  --sheen: rgb(32 226 132 / 0.17);
+  --wash: 0.1;
   --face: #262e33;
   --code-key: #5fe3a5;
   --code-str: #e9b27c;
@@ -66,7 +82,7 @@ body {
 }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
-button, a, summary { transition: background-color 180ms, color 180ms, border-color 180ms, opacity 180ms; }
+a, summary { transition: color 180ms; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .composer textarea:focus-visible { outline: none; }
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -78,10 +94,24 @@ button, a, summary { transition: background-color 180ms, color 180ms, border-col
 .rise { animation: rise 420ms var(--ease-glide) both; }
 .appear { animation: appear 260ms ease-out both; }
 
+/* A faint wash of brand colour, so the glass has something to refract. */
+.wash::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--wash); background: radial-gradient(48% 42% at 78% 12%, var(--green), transparent 70%), radial-gradient(52% 46% at 18% 92%, #1c9d95, transparent 70%); }
+
+/* Glass: controls turn into a lit pane under the pointer and settle when pressed. */
+@layer components {
+  .glass { position: relative; border-radius: 10px; transition: background-color 380ms var(--ease-glide), box-shadow 380ms var(--ease-glide), transform 380ms var(--ease-glide), color 220ms, opacity 220ms; }
+  .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 380ms; background: radial-gradient(130px circle at var(--mx, 50%) var(--my, 50%), var(--sheen), transparent 72%); }
+  .glass:is(:hover, :focus-visible, [aria-current="true"], [data-on="true"], .pane):not(:disabled) { background-color: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.7); backdrop-filter: blur(16px) saturate(1.7); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--glass-line), 0 6px 20px -6px var(--glass-drop); }
+  .glass:hover:not(:disabled)::before { opacity: 1; }
+  .glass:active:not(:disabled, .pane) { transform: scale(0.97); transition-duration: 120ms; }
+  .pane { border-radius: 18px; }
+  .pane:focus-within { box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent), 0 14px 40px -12px var(--glass-drop) !important; }
+}
+
 /* Menus and dialogs */
-.menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 150px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
+.menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 150px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--page) 72%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); color: var(--ink); box-shadow: inset 0 1px 0 var(--glass-hi), 0 12px 36px var(--glass-drop); }
 .menu:popover-open { animation: rise 180ms var(--ease-glide); }
-.dialog { margin: auto; width: min(400px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); color: var(--ink); }
+.dialog { margin: auto; width: min(440px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--page) 86%, transparent); -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6); color: var(--ink); }
 .dialog[open] { animation: rise 240ms var(--ease-glide); }
 .dialog::backdrop { background: rgb(0 0 0 / 0.45); animation: appear 200ms; }
 
@@ -107,80 +137,106 @@ button, a, summary { transition: background-color 180ms, color 180ms, border-col
 .hljs-number { color: var(--code-num); }
 .hljs-comment { color: var(--soft); }
 
-/* Companion */
+/* Timmy */
 .fig { overflow: visible; display: block; --look-x: 0px; --look-y: 0px; }
 .fig * { transform-box: view-box; transform-origin: 0 0; }
-/* The small head opens wider so the eyes stay readable. */
-.fig[data-full="false"] :is(.fig-l, .fig-r) { translate: -5px 0; }
-.fig[data-full="false"] .fig-r { translate: 5px 0; }
-.fig[data-full="false"] .fig-eyes { scale: 1.3; }
-.fig-l { fill: var(--green); } .fig-r { fill: var(--teal); }
-.fig-l, .fig-r { transition: transform 420ms var(--ease-glide), fill 300ms; }
-.fig-face { fill: var(--face); }
-.fig-open rect { fill: #eafff4; }
-.fig-happy, .fig-sad { fill: none; stroke: #eafff4; stroke-width: 3.4; stroke-linecap: round; opacity: 0; }
-.fig-limb { fill: none; stroke: var(--figure); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; transition: transform 380ms var(--ease-glide); }
-.fig-torso { fill: var(--figure); stroke: var(--figure); stroke-width: 6; stroke-linejoin: round; }
-.fig-badge { fill: none; stroke: var(--green); stroke-width: 3; }
+.fig-l, .fig-r { stroke-width: 5; stroke-linejoin: round; transition: transform 420ms var(--ease-glide), fill 300ms, stroke 300ms; }
+.fig-l { fill: var(--green); stroke: var(--green); } .fig-r { fill: var(--teal); stroke: var(--teal); }
+.fig-face { fill: var(--face); stroke: var(--face); stroke-width: 8; stroke-linejoin: round; }
+.fig-open ellipse { fill: #f2fff8; }
+.fig-line { fill: none; stroke: #f2fff8; stroke-width: 2.6; stroke-linecap: round; }
+.fig-happy, .fig-sad, .fig-mouth { opacity: 0; } .fig-mouth { fill: #f2fff8; }
+.fig-smile { stroke-width: 2; }
+.fig-blush { fill: none; stroke: #ff9d8a; stroke-width: 3.4; stroke-linecap: round; opacity: 0.75; }
+.fig-limb { fill: none; stroke: var(--limb); stroke-width: 8.5; stroke-linecap: round; }
+.fig-foot { fill: none; stroke: var(--limb); stroke-width: 9; stroke-linecap: round; }
+.fig-tum { fill: var(--tum); stroke: var(--tum); stroke-width: 5; stroke-linejoin: round; }
+.fig-badge { fill: none; stroke: var(--limb); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .fig-shadow { fill: var(--ink); opacity: 0.1; }
 .fig-eyes { transform: translate(var(--look-x), var(--look-y)); transition: transform 220ms ease-out; }
-.fig-head { transition: transform 420ms var(--ease-glide); }
-.fig .fig-arm-l { transform-origin: -16px 50px; }
-.fig .fig-arm-r { transform-origin: 16px 50px; }
+.fig-head, .fig-arm, .fig-eye-r { transition: transform 460ms var(--ease-glide); }
+.fig .fig-arm-l { transform-origin: -17px 53px; }
+.fig .fig-arm-r { transform-origin: 17px 53px; }
+.fig .fig-eye-r { transform-origin: 8.5px -2px; }
+
+.fig-prop { opacity: 0; transform: translateY(8px) scale(0.9); transition: opacity 260ms, transform 460ms var(--ease-glide); }
+.fig-laptop rect { fill: var(--prop); } .fig-laptop path { fill: none; stroke: var(--green); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.fig-pad rect { fill: #fff8e6; stroke: var(--prop); stroke-width: 2; } .fig-pad path { fill: none; stroke: #b9ab86; stroke-width: 2; stroke-linecap: round; }
+.fig-pencil { fill: none; stroke: #f2a65a; stroke-width: 4; stroke-linecap: round; }
+.fig-lens circle { fill: rgb(214 247 255 / 0.22); stroke: var(--prop); stroke-width: 4; } .fig-lens path { stroke: var(--prop); stroke-width: 6; stroke-linecap: round; }
+.fig[data-mood="working"] .fig-laptop, .fig[data-mood="noting"] :is(.fig-pad, .fig-pencil), .fig[data-mood="searching"] .fig-lens { opacity: 1; transform: none; }
 
 .fig-all { animation: float 4.6s ease-in-out infinite; }
+.fig-tum { animation: breathe 4.6s ease-in-out infinite; }
+.fig .fig-tum { transform-origin: 0 84px; }
 .fig-shadow { animation: shade 4.6s ease-in-out infinite; }
 .fig-open { animation: blink 5.2s infinite; }
 @keyframes float { 50% { transform: translateY(-4px); } }
-@keyframes shade { 50% { opacity: 0.07; } }
+@keyframes breathe { 50% { transform: scale(1.03, 0.985); } }
+@keyframes shade { 50% { transform: scaleX(0.86); opacity: 0.07; } }
 @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.08); } }
 
-.fig[data-mood="listening"] .fig-l { transform: translateX(-5px); }
-.fig[data-mood="listening"] .fig-r { transform: translateX(5px); }
-.fig[data-mood="listening"] .fig-head { transform: rotate(-4deg); }
+.fig[data-mood="greeting"] .fig-arm-r { animation: hello 520ms ease-in-out infinite alternate; }
+.fig[data-mood="greeting"] .fig-head { transform: rotate(5deg); }
+@keyframes hello { from { transform: rotate(-88deg); } to { transform: rotate(-124deg); } }
 
-/* Thinking: the helmet turns over like a combination lock. */
-.fig[data-mood="thinking"] .fig-l { animation: dial 1.5s var(--ease-glide) infinite alternate; }
-.fig[data-mood="thinking"] .fig-r { animation: dial 1.5s var(--ease-glide) infinite alternate-reverse; }
+.fig[data-mood="listening"] .fig-l { transform: translateX(-4px); }
+.fig[data-mood="listening"] .fig-r { transform: translateX(4px); }
+.fig[data-mood="listening"] .fig-head { transform: rotate(-5deg); }
+
+/* Thinking: hand to chin while the helmet turns like a combination lock. */
+.fig[data-mood="thinking"] .fig-l { animation: dial 1.3s ease-in-out infinite alternate; }
+.fig[data-mood="thinking"] .fig-r { animation: dial 1.3s ease-in-out infinite alternate-reverse; }
 .fig[data-mood="thinking"] .fig-eyes { animation: ponder 2.8s ease-in-out infinite; }
-.fig[data-mood="thinking"] .fig-arm-r { transform: rotate(-118deg); }
-@keyframes dial { from { transform: translateY(-6px); } to { transform: translateY(6px); } }
-@keyframes ponder { 0%, 100% { transform: translate(-3px, -2px); } 50% { transform: translate(3px, -2px); } }
+.fig[data-mood="thinking"] .fig-arm-r { transform: rotate(-112deg); }
+.fig[data-mood="thinking"] .fig-smile { opacity: 0; }
+@keyframes dial { from { transform: translateY(-5px); } to { transform: translateY(5px); } }
+@keyframes ponder { 0%, 100% { transform: translate(-3px, -3px); } 50% { transform: translate(3px, -3px); } }
 
-/* Working: eyes read along rows while the hands type. */
-.fig[data-mood="working"] .fig-eyes { animation: scan 1s steps(5) infinite; }
-.fig[data-mood="working"] .fig-l { animation: part-l 1s ease-in-out infinite; }
-.fig[data-mood="working"] .fig-r { animation: part-r 1s ease-in-out infinite; }
-.fig[data-mood="working"] .fig-arm-l { animation: tap-l 320ms ease-in-out infinite alternate; }
-.fig[data-mood="working"] .fig-arm-r { animation: tap-r 320ms ease-in-out infinite alternate-reverse; }
-@keyframes scan { from { transform: translate(-5px, 3px); } to { transform: translate(5px, 3px); } }
-@keyframes part-l { 50% { transform: translateX(-4px); } }
-@keyframes part-r { 50% { transform: translateX(4px); } }
-@keyframes tap-l { from { transform: rotate(28deg); } to { transform: rotate(52deg); } }
-@keyframes tap-r { from { transform: rotate(-28deg); } to { transform: rotate(-52deg); } }
+.fig[data-mood="working"] .fig-eyes { animation: scan 1.1s steps(5) infinite; }
+.fig[data-mood="working"] .fig-arm-l { animation: type-l 240ms ease-in-out infinite alternate; }
+.fig[data-mood="working"] .fig-arm-r { animation: type-r 240ms ease-in-out infinite alternate-reverse; }
+@keyframes scan { from { transform: translate(-4px, 4px); } to { transform: translate(4px, 4px); } }
+@keyframes type-l { from { transform: rotate(-30deg); } to { transform: rotate(-14deg); } }
+@keyframes type-r { from { transform: rotate(30deg); } to { transform: rotate(14deg); } }
 
-.fig[data-mood="speaking"] .fig-l { animation: talk-l 620ms ease-in-out infinite; }
-.fig[data-mood="speaking"] .fig-r { animation: talk-r 620ms ease-in-out infinite; }
+.fig[data-mood="searching"] .fig-head { animation: sweep 2.2s ease-in-out infinite; }
+.fig[data-mood="searching"] .fig-lens { animation: peer 2.2s ease-in-out infinite; }
+.fig[data-mood="searching"] .fig-arm-r { transform: rotate(-108deg); }
+.fig[data-mood="searching"] .fig-eye-r { transform: scale(1.4); }
+@keyframes sweep { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes peer { 0%, 100% { transform: translate(-2px, -1px); } 50% { transform: translate(2px, 1px); } }
+
+.fig[data-mood="noting"] .fig-eyes { transform: translate(0, 5px); }
+.fig[data-mood="noting"] .fig-arm-l { transform: rotate(-24deg); }
+.fig[data-mood="noting"] .fig-arm-r { animation: write 380ms ease-in-out infinite alternate; }
+@keyframes write { from { transform: rotate(26deg); } to { transform: rotate(38deg) translateY(-2px); } }
+
+.fig[data-mood="speaking"] .fig-smile { opacity: 0; }
+.fig[data-mood="speaking"] .fig-mouth { opacity: 1; animation: talk 340ms ease-in-out infinite alternate; }
+.fig .fig-mouth { transform-origin: 0 9px; }
 .fig[data-mood="speaking"] .fig-head { animation: nod 2.4s ease-in-out infinite; }
-.fig[data-mood="speaking"] .fig-arm-r { animation: wave 1.8s ease-in-out infinite; }
-@keyframes talk-l { 30% { transform: translateX(-7px); } 60% { transform: translateX(-2px); } }
-@keyframes talk-r { 30% { transform: translateX(7px); } 60% { transform: translateX(2px); } }
-@keyframes nod { 50% { transform: rotate(3deg); } }
-@keyframes wave { 50% { transform: rotate(-38deg); } }
+.fig[data-mood="speaking"] .fig-arm-r { animation: gesture 1.9s ease-in-out infinite; }
+@keyframes talk { from { transform: scaleY(0.35); } to { transform: scaleY(1.3); } }
+@keyframes nod { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(3deg); } }
+@keyframes gesture { 50% { transform: rotate(-52deg); } }
 
-.fig[data-mood="success"] .fig-all { animation: hop 620ms var(--ease-glide); }
-.fig[data-mood="success"] :is(.fig-l) { transform: translateX(-4px); }
-.fig[data-mood="success"] :is(.fig-r) { transform: translateX(4px); }
+.fig[data-mood="success"] .fig-all { animation: hop 640ms var(--ease-glide); }
 .fig[data-mood="success"] .fig-open, .fig[data-mood="error"] .fig-open { opacity: 0; animation: none; }
 .fig[data-mood="success"] .fig-happy, .fig[data-mood="error"] .fig-sad { opacity: 1; }
-.fig[data-mood="success"] .fig-arm-l { transform: rotate(95deg); }
-.fig[data-mood="success"] .fig-arm-r { transform: rotate(-95deg); }
-@keyframes hop { 35% { transform: translateY(-11px); } 70% { transform: translateY(1px); } }
+.fig[data-mood="success"] .fig-blush { opacity: 1; }
+.fig[data-mood="success"] .fig-arm-l { transform: rotate(112deg); }
+.fig[data-mood="success"] .fig-arm-r { transform: rotate(-112deg); }
+@keyframes hop { 35% { transform: translateY(-12px); } 70% { transform: translateY(1px); } }
 
 .fig[data-mood="error"] .fig-all { animation: none; }
-.fig[data-mood="error"] .fig-head { transform: translateY(5px) rotate(7deg); }
-.fig[data-mood="error"] .fig-l { fill: #e8895f; }
+.fig[data-mood="error"] .fig-head { transform: translateY(4px) rotate(7deg); }
+.fig[data-mood="error"] .fig-l { fill: #e8895f; stroke: #e8895f; }
+.fig[data-mood="error"] .fig-smile { transform: translateY(20px) scaleY(-1); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
+/* Solid buttons keep their own colour and take only the light. */
+.glass.solid:hover:not(:disabled) { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 8px 22px -8px var(--glass-drop); }
+.glass.solid:hover:not(:disabled)::before { background: radial-gradient(60px circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 0.4), transparent 72%); }

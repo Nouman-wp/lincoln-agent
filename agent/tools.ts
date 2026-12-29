@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { forget, remember, searchChats, type Account } from "@/backend/account";
 import { all, runSelect, type Row } from "@/backend/db";
 
 export const tools = {
@@ -24,7 +25,22 @@ export const tools = {
   }),
 };
 
-export type ToolName = keyof typeof tools;
+/** Only offered to people who are signed in. */
+export const memoryTools = {
+  remember: tool({
+    description:
+      "Save one short note about the user for future conversations. Use when they ask you to remember something, or state a lasting preference, role or focus. Not for workbook figures or passing questions.",
+    inputSchema: z.object({ fact: z.string().describe("One sentence without their name, e.g. 'Prefers short answers'") }),
+  }),
+  forget: tool({
+    description: "Delete one saved note by its id, when the user asks or it is no longer true.",
+    inputSchema: z.object({ id: z.number().int() }),
+  }),
+  search_past_chats: tool({
+    description: "Search the user's earlier conversations with you. Use when they refer to something discussed before that is not in this chat.",
+    inputSchema: z.object({ query: z.string().describe("A few keywords") }),
+  }),
+};
 export type ToolOutput = { rows: Row[]; total: number; note?: string };
 
 function search(query: string): ToolOutput {
@@ -57,7 +73,22 @@ function readRows(tab: string, from: number, to: number): ToolOutput {
   return { rows, total: rows.length };
 }
 
-export function runTool(name: string, input: unknown): ToolOutput {
+const said = (note: string): ToolOutput => ({ rows: [], total: 0, note });
+
+export async function runTool(name: string, input: unknown, account?: Account): Promise<ToolOutput> {
+  if (name in memoryTools) {
+    if (!account) throw new Error("The user is not signed in.");
+    if (name === "remember") {
+      await remember(account, (input as { fact: string }).fact);
+      return said("Saved.");
+    }
+    if (name === "forget") {
+      await forget(account, (input as { id: number }).id);
+      return said("Forgotten.");
+    }
+    const rows = await searchChats(account, (input as { query: string }).query);
+    return { rows, total: rows.length, note: rows.length ? "Excerpts from earlier chats. Check any figure against the workbook again." : "No earlier chat mentions that." };
+  }
   switch (name) {
     case "run_sql":
       return runSelect((input as { sql: string }).sql);

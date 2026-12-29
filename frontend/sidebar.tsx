@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { AccountMenu } from "./account-menu";
 import { remove, rename, type Chat } from "./chats";
 import { Icon, IconButton, Logo, type IconName } from "./icons";
 import { setTheme, useTheme, type Theme } from "./theme";
@@ -22,9 +23,11 @@ const THEMES: [Theme, IconName, string][] = [["system", "system", "System theme"
 function ThemeSwitch() {
   const theme = useTheme();
   return (
-    <div role="group" aria-label="Theme" className="flex rounded-md bg-hover p-0.5">
+    <div role="group" aria-label="Theme" className="relative flex rounded-[10px] bg-hover p-0.5">
+      {/* The pane slides to the chosen theme. */}
+      <span aria-hidden className="glass pane absolute left-0.5 top-0.5 h-7 w-9 rounded-lg" style={{ transform: `translateX(${THEMES.findIndex(([v]) => v === theme) * 100}%)` }} />
       {THEMES.map(([value, icon, label]) => (
-        <button key={value} type="button" aria-pressed={theme === value} aria-label={label} title={label} onClick={() => setTheme(value)} className={`grid h-7 w-9 place-items-center rounded ${theme === value ? "bg-page text-ink" : "text-soft hover:text-ink"}`}>
+        <button key={value} type="button" aria-pressed={theme === value} aria-label={label} title={label} onClick={() => setTheme(value)} className={`relative grid h-7 w-9 place-items-center rounded-lg transition-colors duration-300 ${theme === value ? "text-ink" : "text-soft hover:text-ink"}`}>
           <Icon name={icon} size={16} />
         </button>
       ))}
@@ -53,7 +56,7 @@ export function Sidebar({ chats, activeId, open, onToggle, onSelect, onNew }: Pr
     if (editing && value !== null) rename(editing, value);
     setEditing("");
   };
-  const item = "flex w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-[14px] hover:bg-hover";
+  const item = "glass flex w-full items-center gap-2.5 px-2.5 py-2 text-left text-[14px]";
 
   return (
     <>
@@ -69,16 +72,16 @@ export function Sidebar({ chats, activeId, open, onToggle, onSelect, onNew }: Pr
             <IconButton name="panel" label="Close sidebar" onClick={onToggle} />
           </div>
           <div className="px-2.5 pb-2">
-            <button type="button" onClick={onNew} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[15px] font-medium hover:bg-hover"><Icon name="compose" /> New chat</button>
+            <button type="button" onClick={onNew} className="flex w-full items-center glass gap-2.5 px-2.5 py-2 text-[15px] font-medium"><Icon name="compose" /> New chat</button>
           </div>
-          <nav aria-label="Chat history" className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-4">
-            {!groups.length && <p className="px-2.5 py-2 text-[14px] text-soft">Your chats will be kept here, in this browser.</p>}
+          <nav aria-label="Chat history" className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-4 pt-0.5">
+            {!groups.length && <p className="px-2.5 py-2 text-[14px] text-soft">Your chats will appear here.</p>}
             {groups.map(([name, list]) => (
               <section key={name} className="mt-4 first:mt-1">
                 <h2 className="px-2.5 pb-1 text-[13px] text-soft">{name}</h2>
                 <ul>
                   {list.map((c) => (
-                    <li key={c.id} className={`group/row relative rounded-md ${c.id === activeId ? "bg-hover" : "hover:bg-hover"}`}>
+                    <li key={c.id} data-on={c.id === activeId} className="glass group/row">
                       {editing === c.id ? (
                         <input
                           autoFocus
@@ -112,7 +115,8 @@ export function Sidebar({ chats, activeId, open, onToggle, onSelect, onNew }: Pr
               </section>
             ))}
           </nav>
-          <div className="flex items-center justify-between border-t border-line px-4 py-3">
+          <div className="border-t border-line px-2.5 pb-3 pt-2.5"><AccountMenu /></div>
+          <div className="flex items-center justify-between px-4 pb-3.5">
             <span className="text-[13px] text-soft">Theme</span>
             <ThemeSwitch />
           </div>
@@ -125,10 +129,10 @@ export function Sidebar({ chats, activeId, open, onToggle, onSelect, onNew }: Pr
       </div>
       <dialog ref={dialog} className="dialog" aria-labelledby="delete-title" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
         <h2 id="delete-title" className="text-lg font-bold">Delete this chat?</h2>
-        <p className="mt-2 break-words text-soft">“{target?.title}” will be removed from this browser. This can’t be undone.</p>
+        <p className="mt-2 break-words text-soft">“{target?.title}” will be removed for good.</p>
         <div className="mt-6 flex justify-end gap-2">
-          <button type="button" autoFocus onClick={() => dialog.current?.close()} className="rounded-md px-4 py-2 font-medium hover:bg-hover">Cancel</button>
-          <button type="button" onClick={() => { dialog.current?.close(); if (target) { if (target.id === activeId) onNew(); remove(target.id); } }} className="rounded-md bg-danger px-4 py-2 font-medium text-page">Delete</button>
+          <button type="button" autoFocus onClick={() => dialog.current?.close()} className="glass px-4 py-2 font-medium">Cancel</button>
+          <button type="button" onClick={() => { dialog.current?.close(); if (target) { if (target.id === activeId) onNew(); remove(target.id); } }} className="glass solid bg-danger px-4 py-2 font-medium text-page">Delete</button>
         </div>
       </dialog>
     </>

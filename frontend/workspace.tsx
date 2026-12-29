@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CallScreen } from "./call-screen";
-import { create, regenerate, send, stop, useChats } from "./chats";
+import { useAccount, watchAccount } from "./account";
+import { create, regenerate, send, setOwner, stop, useChats } from "./chats";
 import { Companion, type Mood } from "./companion";
 import { Composer } from "./composer";
 import { Icon, IconButton } from "./icons";
-import { MessageView } from "./message";
+import { activity, MessageView } from "./message";
 import { Sidebar } from "./sidebar";
 import { useCall } from "./use-call";
 
@@ -29,6 +30,8 @@ export default function Workspace() {
   const [input, setInput] = useState("");
   const [done, setDone] = useState("");
   const [atEnd, setAtEnd] = useState(true);
+  const [greeting, setGreeting] = useState(true);
+  const { user } = useAccount();
   const active = useRef("");
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -68,6 +71,24 @@ export default function Workspace() {
       media.removeEventListener("change", onResize);
     };
   }, [go]);
+
+  useEffect(() => watchAccount((uid) => void setOwner(uid)), []);
+  useEffect(() => {
+    const t = setTimeout(() => setGreeting(false), 3200);
+    // Tells each glass control where the pointer is, for its highlight.
+    const shine = (e: PointerEvent) => {
+      const el = (e.target as Element).closest?.<HTMLElement>(".glass");
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      el.style.setProperty("--my", `${e.clientY - r.top}px`);
+    };
+    document.addEventListener("pointermove", shine, { passive: true });
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("pointermove", shine);
+    };
+  }, []);
 
   // A short, happy moment when an answer lands.
   const wasBusy = useRef("");
@@ -127,15 +148,15 @@ export default function Workspace() {
   };
 
   const inCall = call.phase !== "idle";
-  const mood: Mood = last?.error ? "error" : busy ? (last.content || last.steps?.length ? "working" : "thinking") : last && done === last.id ? "success" : "idle";
+  const mood: Mood = last && done === last.id ? "success" : last ? activity(last)[0] : "idle";
 
   return (
     <>
       <div className={`flex h-dvh transition-opacity duration-300 ${ready ? "" : "opacity-0"}`} inert={inCall}>
         <Sidebar chats={chats} activeId={activeId} open={open} onToggle={toggleSidebar} onNew={newChat} onSelect={(id) => { go(id); if (phone()) setOpen(false); }} />
 
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 shrink-0 items-center gap-1 px-2.5">
+        <div className="wash relative flex min-w-0 flex-1 flex-col">
+          <header className="relative flex h-14 shrink-0 items-center gap-1 px-2.5">
             {!open && <IconButton name="panel" label="Open sidebar" onClick={toggleSidebar} />}
             {!open && <IconButton name="compose" label="New chat" onClick={newChat} />}
             <h1 className="min-w-0 truncate px-2 text-[15px] font-medium">{chat?.title ?? "1527 Lincoln estimate"}</h1>
@@ -148,15 +169,15 @@ export default function Workspace() {
               stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
               setAtEnd(stick.current);
             }}
-            className={`min-h-0 basis-0 overflow-y-auto ${empty ? "flex grow flex-col justify-end" : "grow"}`}
+            className={`min-h-0 basis-0 overflow-y-auto ${empty ? "flex grow-[1.5] flex-col [&>*]:mt-auto" : "-mb-16 grow"}`}
           >
             {empty ? (
               <div className="mx-auto w-full max-w-3xl px-4 pb-7 text-center sm:px-6">
-                <Companion full mood={input ? "listening" : "idle"} className="rise mx-auto h-[min(24vh,176px)]" />
-                <h2 className="rise mt-5 text-balance text-[clamp(1.6rem,4vw,2.25rem)] font-medium leading-tight tracking-[-0.02em]">What do you want to know about 1527 Lincoln?</h2>
+                <Companion mood={input ? "listening" : greeting ? "greeting" : "idle"} className="rise mx-auto h-[min(23vh,180px)]" />
+                <h2 className="rise mt-5 text-balance text-[clamp(1.6rem,4vw,2.25rem)] font-medium leading-tight tracking-[-0.02em]">{user ? `Hi ${user.name.split(" ")[0]}, what` : "Hi, I’m Timmy. What"} do you want to know about 1527 Lincoln?</h2>
               </div>
             ) : (
-              <div key={activeId} className="appear mx-auto max-w-3xl space-y-8 px-4 pb-10 pt-4 sm:px-6">
+              <div key={activeId} className="appear mx-auto max-w-3xl space-y-8 px-4 pb-24 pt-4 sm:px-6">
                 {messages.map((m) => (
                   <MessageView key={m.id} m={m} last={m === last} mood={m === last ? mood : "idle"} busy={busy} onRegenerate={() => regenerate(activeId)} />
                 ))}
@@ -166,7 +187,7 @@ export default function Workspace() {
 
           <div className="relative mx-auto w-full max-w-3xl px-3 sm:px-6">
             {!empty && !atEnd && (
-              <button type="button" aria-label="Go to latest" title="Go to latest" onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" })} className="rise absolute -top-12 left-1/2 -ml-[18px] grid size-9 place-items-center rounded-full border border-line bg-page shadow-sm hover:bg-raised">
+              <button type="button" aria-label="Go to latest" title="Go to latest" onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" })} className="rise absolute -top-12 left-1/2 -ml-[18px] glass grid size-9 place-items-center rounded-full border border-line bg-page">
                 <Icon name="down" size={16} />
               </button>
             )}
@@ -174,16 +195,16 @@ export default function Workspace() {
             <Composer box={box} value={input} busy={busy} onChange={setInput} onSend={() => submit(input)} onStop={() => stop(activeId)} onCall={call.start} />
           </div>
 
-          <div className={`shrink-0 basis-0 overflow-hidden ${settled ? "transition-[flex-grow] duration-500 ease-glide" : ""} ${empty ? "grow" : "grow-0"}`}>
+          <div className={`shrink-0 basis-0 overflow-hidden ${settled ? "transition-[flex-grow] duration-500 ease-glide" : ""} ${empty ? "-mx-2 grow px-2 pb-4" : "grow-0"}`}>
             {empty && (
               <ul className="rise mx-auto grid max-w-3xl gap-x-6 px-4 pt-4 sm:grid-cols-2 sm:px-8">
                 {EXAMPLES.map((q) => (
-                  <li key={q}><button type="button" onClick={() => submit(q)} className="w-full rounded-md px-2.5 py-2 text-left text-[15px] text-soft hover:bg-raised hover:text-ink">{q}</button></li>
+                  <li key={q}><button type="button" onClick={() => submit(q)} className="glass w-full px-3 py-2.5 text-left text-[15px] text-soft hover:text-ink">{q}</button></li>
                 ))}
               </ul>
             )}
           </div>
-          <p className="shrink-0 px-4 py-2.5 text-center text-[13px] text-soft">Every figure comes from the workbook.</p>
+          <p className="relative shrink-0 px-4 py-2.5 text-center text-[13px] text-soft">Every figure comes from the workbook.</p>
         </div>
       </div>
       {inCall && <CallScreen call={call} />}

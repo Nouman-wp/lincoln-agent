@@ -33,18 +33,18 @@ export function CallScreen({ call }: { call: ReturnType<typeof useCall> }) {
   const busy = phase === "speaking" || phase === "thinking";
   const quiet = muted && phase === "listening";
   const mood: Mood = problem ? "error" : quiet ? "idle" : phase;
-  const round = "grid place-items-center rounded-full transition-transform duration-200 active:scale-95";
+  const round = "glass grid place-items-center rounded-full";
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Voice call" className="appear fixed inset-0 z-20 flex flex-col items-center justify-between bg-page px-6 py-8">
+    <div role="dialog" aria-modal="true" aria-label="Voice call" className="wash appear fixed inset-0 z-20 flex flex-col items-center justify-between bg-page px-6 py-8">
       <div className="text-center">
-        <p className="font-medium">1527 Lincoln</p>
+        <p className="font-medium">Timmy</p>
         <p className="text-sm tabular-nums text-soft">{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}</p>
       </div>
 
       <div className="flex min-h-0 w-full max-w-xl flex-1 flex-col items-center justify-center">
-        <button type="button" onClick={interrupt} disabled={!busy} aria-label={busy ? "Interrupt" : "Call status"} className="rise shrink-0 rounded-xl">
-          <Companion full mood={mood} className="h-[min(34vh,250px)]" />
+        <button type="button" onClick={interrupt} disabled={!busy} aria-label={busy ? "Interrupt" : "Call status"} className="rise relative shrink-0 rounded-xl">
+          <Companion mood={mood} className="h-[min(34vh,250px)]" />
         </button>
         <p role="status" className="mt-6 text-soft">{quiet ? "You are muted" : LABEL[phase]}</p>
         <p className="mt-4 max-h-44 min-h-24 overflow-y-auto text-balance text-center text-xl leading-relaxed">
@@ -55,9 +55,9 @@ export function CallScreen({ call }: { call: ReturnType<typeof useCall> }) {
 
       <div className="flex flex-col items-center gap-5">
         <div className="flex items-center gap-5">
-          <button type="button" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} className={`${round} size-14 ${muted ? "bg-ink text-page" : "bg-raised hover:bg-hover"}`}><Icon name={muted ? "micOff" : "mic"} size={22} /></button>
-          <button type="button" ref={endButton} onClick={end} aria-label="End call" title="End call" className={`${round} size-16 bg-[#cf3a22] text-white hover:bg-[#b3301b]`}><Icon name="close" size={26} /></button>
-          <button type="button" onClick={interrupt} disabled={!busy} aria-label="Interrupt" title="Interrupt" className={`${round} size-14 bg-raised enabled:hover:bg-hover disabled:opacity-40`}><Icon name="stop" size={22} /></button>
+          <button type="button" onClick={toggleMute} aria-pressed={muted} aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"} className={`${round} size-14 ${muted ? "bg-ink text-page" : "bg-raised"}`}><Icon name={muted ? "micOff" : "mic"} size={22} /></button>
+          <button type="button" ref={endButton} onClick={end} aria-label="End call" title="End call" className={`${round} solid size-16 bg-[#cf3a22] text-white`}><Icon name="close" size={26} /></button>
+          <button type="button" onClick={interrupt} disabled={!busy} aria-label="Interrupt" title="Interrupt" className={`${round} size-14 bg-raised disabled:opacity-40`}><Icon name="stop" size={22} /></button>
         </div>
         <p className="hidden text-sm text-soft sm:block">Space to interrupt, M to mute, Esc to end</p>
       </div>

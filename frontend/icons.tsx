@@ -14,6 +14,8 @@ const paths = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   redo: "M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5",
   down: "M12 5v14M5.5 12.5 12 19l6.5-6.5",
+  note: "M6 4h12v16H6zM9.5 9h5M9.5 13h5",
+  exit: "M14 4H5v16h9M10 12h10M16.5 8.5 20 12l-3.5 3.5",
   chevron: "M9 6l6 6-6 6",
   sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1",
   moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z",
@@ -32,20 +34,32 @@ export function Icon({ name, size = 18, className }: { name: IconName; size?: nu
 
 export function IconButton({ name, label, size = 18, className = "", ...rest }: { name: IconName; label: string; size?: number } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" aria-label={label} title={label} className={`grid size-9 shrink-0 place-items-center rounded-md text-soft hover:bg-hover hover:text-ink disabled:opacity-40 ${className}`} {...rest}>
+    <button type="button" aria-label={label} title={label} className={`grid size-9 shrink-0 place-items-center glass text-soft hover:text-ink disabled:opacity-40 ${className}`} {...rest}>
       <Icon name={name} size={size} />
     </button>
   );
 }
 
+/** The full-colour Google mark, as its sign-in guidelines ask. */
+export function GoogleMark() {
+  return (
+    <svg aria-hidden width="17" height="17" viewBox="0 0 48 48">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z" />
+      <path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  );
+}
+
 export function Logo() {
   return (
-    <span className="flex items-center gap-2.5 text-[15px] tracking-tight">
+    <span className="flex items-center gap-2.5 text-[17px] tracking-tight">
       <svg aria-hidden width="29" height="18" viewBox="0 62 335 213">
         <path fill="var(--green)" d="M0 169 108 62l53 53-54 54 54 53-54 53z" />
         <path fill="var(--teal)" d="M335 169 227 62l-53 53 54 54-53 53 54 53z" />
       </svg>
-      <span>Contra<b>Vault</b></span>
+      <b>Timmy</b>
     </span>
   );
 }

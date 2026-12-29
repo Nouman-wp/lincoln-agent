@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Mode, Step, Turn } from "@/agent/types";
 import { ask } from "./api";
+import { supabase } from "./account";
 
 export type Message = {
   id: string;
@@ -14,9 +15,25 @@ export type Message = {
   model?: string;
   viaCall?: boolean;
 };
-export type Chat = { id: string; title: string; updatedAt: number; messages: Message[] };
+/** `dirty` marks changes the account has not received yet. */
+export type Chat = { id: string; title: string; updatedAt: number; messages: Message[]; dirty?: boolean };
 
-const PREFIX = "cv.chat.";
+// Guest chats and account chats are stored apart, so signing out leaves nothing behind.
+const GUEST = "cv.chat.";
+const MINE = "cv.mine.";
+const OWNER = "cv.owner";
+let owner: string | null | undefined;
+const prefix = () => (whose() ? MINE : GUEST);
+
+function whose() {
+  if (owner === undefined)
+    try {
+      owner = localStorage.getItem(OWNER);
+    } catch {
+      owner = null;
+    }
+  return owner;
+}
 const EMPTY: Chat[] = [];
 let chats: Chat[] | undefined;
 const listeners = new Set<() => void>();
@@ -34,17 +51,26 @@ function parse(raw: string | null): Chat | undefined {
   } catch {}
 }
 
-function load(): Chat[] {
-  if (chats) return chats;
+const newest = (list: Chat[]) => list.sort((a, b) => b.updatedAt - a.updatedAt);
+
+function saved(from: string) {
   const found: Chat[] = [];
   try {
     for (const key of Object.keys(localStorage)) {
-      const c = key.startsWith(PREFIX) && parse(localStorage.getItem(key));
+      const c = key.startsWith(from) && parse(localStorage.getItem(key));
       if (c) found.push(c);
     }
   } catch {}
-  return (chats = found.sort((a, b) => b.updatedAt - a.updatedAt));
+  return newest(found);
 }
+
+function clear(from: string) {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(from)) localStorage.removeItem(key);
+  } catch {}
+}
+
+const load = () => (chats ??= saved(prefix()));
 
 function flush() {
   clearTimeout(saveTimer);
@@ -52,7 +78,7 @@ function flush() {
   for (const id of unsaved) {
     const chat = load().find((c) => c.id === id);
     if (!chat) continue;
-    const save = () => localStorage.setItem(PREFIX + id, JSON.stringify(chat));
+    const save = () => localStorage.setItem(prefix() + id, JSON.stringify(chat));
     try {
       save();
     } catch {
@@ -76,15 +102,62 @@ function commit(next: Chat[], changed?: string) {
   listeners.forEach((l) => l());
 }
 
-const update = (id: string, change: (c: Chat) => Chat) => commit(load().map((c) => (c.id === id ? change(c) : c)), id);
+const update = (id: string, change: (c: Chat) => Chat) => commit(load().map((c) => (c.id === id ? { ...change(c), dirty: true } : c)), id);
+
+/** Sends finished changes to the account. Anything that fails stays marked and goes next time. */
+export async function push() {
+  const uid = whose();
+  if (!uid) return;
+  const waiting = load().filter((c) => c.dirty && c.messages.length && !running.has(c.id));
+  if (!waiting.length) return;
+  const { error } = await (await supabase())
+    .from("chats")
+    .upsert(waiting.map((c) => ({ id: c.id, title: c.title, messages: c.messages, updated_at: new Date(c.updatedAt).toISOString() })));
+  if (error || whose() !== uid) return;
+  for (const sent of waiting) {
+    if (load().find((c) => c.id === sent.id) === sent) commit(load().map((c) => (c === sent ? { ...c, dirty: false } : c)), sent.id);
+  }
+}
+
+/** Points the store at an account, or back at the guest chats. */
+export async function setOwner(uid: string | null) {
+  if (whose() !== uid) {
+    flush();
+    for (const run of running.values()) run.abort();
+    clear(MINE);
+    // Chats started as a guest move into the account on sign-in.
+    const carried = uid ? saved(GUEST).map((c) => ({ ...c, dirty: true })) : [];
+    owner = uid;
+    try {
+      if (uid) localStorage.setItem(OWNER, uid);
+      else localStorage.removeItem(OWNER);
+    } catch {}
+    if (uid) clear(GUEST);
+    chats = undefined;
+    commit(uid ? carried : load());
+    carried.forEach((c) => unsaved.add(c.id));
+    flush();
+  }
+  if (!uid) return;
+  const { data, error } = await (await supabase()).from("chats").select("id, title, messages, updated_at").order("updated_at", { ascending: false }).limit(100);
+  if (error || whose() !== uid) return;
+  const kept = load().filter((c) => c.dirty || running.has(c.id));
+  const theirs: Chat[] = data.filter((d) => !kept.some((c) => c.id === d.id)).map((d) => ({ id: d.id, title: d.title, messages: d.messages, updatedAt: Date.parse(d.updated_at) }));
+  clear(MINE);
+  const next = newest([...kept, ...theirs]);
+  commit(next);
+  next.forEach((c) => unsaved.add(c.id));
+  flush();
+  await push();
+}
 
 function onStorage(e: StorageEvent) {
-  if (!e.key?.startsWith(PREFIX)) return;
-  const id = e.key.slice(PREFIX.length);
+  if (!e.key?.startsWith(prefix())) return;
+  const id = e.key.slice(prefix().length);
   if (running.has(id)) return;
   const other = parse(e.newValue);
   const rest = load().filter((c) => c.id !== id);
-  commit(other ? [other, ...rest].sort((a, b) => b.updatedAt - a.updatedAt) : rest);
+  commit(other ? newest([other, ...rest]) : rest);
 }
 
 function subscribe(listener: () => void) {
@@ -100,16 +173,19 @@ function subscribe(listener: () => void) {
 export const useChats = () => useSyncExternalStore(subscribe, load, () => EMPTY);
 
 export function rename(id: string, title: string) {
-  if (title.trim()) update(id, (c) => ({ ...c, title: title.trim().slice(0, 80) }));
+  if (!title.trim()) return;
+  update(id, (c) => ({ ...c, title: title.trim().slice(0, 80) }));
+  void push();
 }
 
 export function remove(id: string) {
   running.get(id)?.abort();
   unsaved.delete(id);
   try {
-    localStorage.removeItem(PREFIX + id);
+    localStorage.removeItem(prefix() + id);
   } catch {}
   commit(load().filter((c) => c.id !== id));
+  if (whose()) void supabase().then((db) => db.from("chats").delete().eq("id", id));
 }
 
 export const stop = (id: string) => running.get(id)?.abort();
@@ -189,6 +265,7 @@ export async function send(chatId: string, question: string, { mode = "chat", fr
       {
         ...chat,
         updatedAt: Date.now(),
+        dirty: true,
         messages: [
           ...chat.messages,
           { id: `${id}-q`, role: "user", content: question },
@@ -208,6 +285,7 @@ export async function send(chatId: string, question: string, { mode = "chat", fr
   let finish: Partial<Message> = {};
   try {
     await ask(turns, {
+      chatId,
       mode,
       fresh,
       signal: abort.signal,
@@ -237,6 +315,7 @@ export async function send(chatId: string, question: string, { mode = "chat", fr
   patch(() => ({ ...finish, pending: false, ...(abort.signal.aborted ? { stopped: true } : error && { error }) }));
   running.delete(chatId);
   flush();
+  void push();
   return error;
 }
 

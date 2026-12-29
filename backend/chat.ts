@@ -2,6 +2,8 @@ import { after } from "next/server";
 import { z } from "zod";
 import { runAgent, type Trace } from "@/agent/loop";
 import { systemPrompt } from "@/agent/prompt";
+import { memoryTools } from "@/agent/tools";
+import { loadAccount } from "./account";
 import { sendTrace } from "./trace";
 import type { AgentEvent } from "@/agent/types";
 
@@ -9,6 +11,7 @@ const Body = z.object({
   mode: z.enum(["chat", "voice"]).default("chat"),
   /** Set by Regenerate, to skip the saved answer. */
   fresh: z.boolean().default(false),
+  chatId: z.uuid().optional(),
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(6000) })).min(1).max(40),
 });
 
@@ -37,7 +40,7 @@ export function GET() {
 export async function POST(request: Request) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Invalid request." }, { status: 400 });
-  const { mode, fresh } = parsed.data;
+  const { mode, fresh, chatId } = parsed.data;
   const messages = parsed.data.messages.slice(-9);
   while (messages[0]?.role === "assistant") messages.shift();
   const question = messages.at(-1);
@@ -46,7 +49,9 @@ export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
   if (limited(ip)) return Response.json({ error: "Too many questions at once. Please wait a minute." }, { status: 429 });
 
-  const key = messages.length === 1 ? `${mode}:${question.content.toLowerCase().replace(/[^\p{L}\p{N}%$.#"'/-]+/gu, " ").trim()}` : "";
+  const account = await loadAccount(request, chatId);
+  // Shared answers are for guests only: a signed-in answer may be personal.
+  const key = messages.length === 1 && !account ? `${mode}:${question.content.toLowerCase().replace(/[^\p{L}\p{N}%$.#"'/-]+/gu, " ").trim()}` : "";
   const abort = new AbortController();
   request.signal.addEventListener("abort", () => abort.abort());
   const encoder = new TextEncoder();
@@ -66,7 +71,7 @@ export async function POST(request: Request) {
           return;
         }
         const events: AgentEvent[] = [];
-        for await (const e of runAgent(messages, mode, abort.signal, spans)) {
+        for await (const e of runAgent(messages, mode, abort.signal, spans, account)) {
           if (e.type === "text") answer += e.text;
           events.push(e);
           send(e);
@@ -94,7 +99,8 @@ export async function POST(request: Request) {
 
   after(async () => {
     await complete;
-    if (spans.length) await sendTrace(question.content, mode, answer, spans, start, Date.now());
+    // Notes and past chats are private, so runs that used them are never sent for tracing.
+    if (spans.length && !spans.some((s) => s.name in memoryTools)) await sendTrace(question.content, mode, answer, spans, start, Date.now());
   });
   return new Response(stream, {
     headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform" },

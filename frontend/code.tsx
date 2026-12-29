@@ -26,7 +26,7 @@ export function CopyButton({ text, label = "Copy", className = "" }: { text: str
     timer.current = setTimeout(() => setState(""), 1600);
   };
   return (
-    <button type="button" onClick={copy} className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] text-soft hover:bg-hover hover:text-ink ${className}`}>
+    <button type="button" onClick={copy} className={`flex items-center glass gap-1.5 px-2 py-1.5 text-[13px] text-soft hover:text-ink ${className}`}>
       <Icon name={state === "Copied" ? "check" : "copy"} size={15} />
       <span aria-live="polite">{state || label}</span>
     </button>

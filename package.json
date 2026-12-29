@@ -10,6 +10,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.129",
     "@ai-sdk/groq": "^4.0.102",
+    "@supabase/supabase-js": "^2.121.0",
     "ai": "^7.1.22",
     "highlight.js": "^11.13.0",
     "langsmith": "^0.16.2",

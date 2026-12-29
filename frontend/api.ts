@@ -1,13 +1,15 @@
 import type { AgentEvent, Mode, Turn } from "@/agent/types";
+import { getToken } from "./account";
 
-type Options = { mode: Mode; fresh?: boolean; signal: AbortSignal; onEvent: (e: AgentEvent) => void };
+type Options = { chatId: string; mode: Mode; fresh?: boolean; signal: AbortSignal; onEvent: (e: AgentEvent) => void };
 
 /** Streams one answer from the server, calling onEvent for each line. */
-export async function ask(messages: Turn[], { mode, fresh, signal, onEvent }: Options) {
+export async function ask(messages: Turn[], { chatId, mode, fresh, signal, onEvent }: Options) {
+  const token = await getToken();
   const res = await fetch("/api/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, mode, fresh }),
+    headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ messages, mode, fresh, chatId }),
     signal,
   });
   if (!res.ok || !res.body) {

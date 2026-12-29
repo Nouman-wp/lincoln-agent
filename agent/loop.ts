@@ -1,12 +1,13 @@
+import type { Account } from "@/backend/account";
 import { streamText, type ModelMessage, type ToolCallPart, type ToolResultPart } from "ai";
 import { providers, type Provider } from "./models";
-import { systemPrompt } from "./prompt";
-import { forModel, runTool, tools } from "./tools";
+import { personalPrompt, systemPrompt } from "./prompt";
+import { forModel, memoryTools, runTool, tools } from "./tools";
 import type { AgentEvent, Mode, Step, Turn } from "./types";
 
 const MAX_STEPS = 5;
 const FIRST_TOKEN_MS = 5000;
-const MAX_WAIT_MS = 6000;
+const MAX_WAIT_MS = 15000;
 
 /** Milliseconds until a rate limit clears, read from the provider's message. */
 function waitFor(message: string) {
@@ -19,16 +20,19 @@ export type Trace = { name: string; kind: "llm" | "tool"; start: number; end: nu
 
 type Chunk = { text: string } | { call: ToolCallPart };
 
-async function* callModel(p: Provider, mode: Mode, messages: ModelMessage[], last: boolean, hasBackup: boolean, signal: AbortSignal): AsyncGenerator<Chunk> {
+async function* callModel(p: Provider, mode: Mode, messages: ModelMessage[], last: boolean, hasBackup: boolean, signal: AbortSignal, account?: Account): AsyncGenerator<Chunk> {
   const result = streamText({
     model: p.model,
-    instructions: {
-      role: "system",
-      content: systemPrompt(mode, p.cache),
-      ...(p.cache && { providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } }),
-    },
+    instructions: [
+      {
+        role: "system",
+        content: systemPrompt(mode, p.cache),
+        ...(p.cache && { providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } }),
+      },
+      { role: "system", content: personalPrompt(account) },
+    ],
     messages,
-    tools,
+    tools: account ? { ...tools, ...memoryTools } : tools,
     toolChoice: last ? "none" : "auto",
     maxOutputTokens: mode === "voice" ? 500 : 1500,
     maxRetries: 0,
@@ -53,7 +57,7 @@ async function* callModel(p: Provider, mode: Mode, messages: ModelMessage[], las
   if (rest) yield { text: rest };
 }
 
-export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, trace: Trace[]): AsyncGenerator<AgentEvent> {
+export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, trace: Trace[], account?: Account): AsyncGenerator<AgentEvent> {
   const started = performance.now();
   const messages: ModelMessage[] = turns.map((t) => ({ role: t.role, content: t.content }));
   const queue = providers();
@@ -77,7 +81,7 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
     for (;;) {
       const p = queue[active];
       try {
-        for await (const chunk of callModel(p, mode, messages, last, active < queue.length - 1, signal)) {
+        for await (const chunk of callModel(p, mode, messages, last, active < queue.length - 1, signal, account)) {
           if ("text" in chunk) {
             firstMs ||= performance.now() - started;
             text += chunk.text;
@@ -132,7 +136,7 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
       const done: Step = { tool: call.toolName, input: call.input as Step["input"], rows: [], total: 0, ms: 0 };
       let value: string;
       try {
-        const out = runTool(call.toolName, call.input);
+        const out = await runTool(call.toolName, call.input, account);
         value = forModel(out);
         done.rows = out.rows.slice(0, 20);
         done.total = out.total;

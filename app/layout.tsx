@@ -10,8 +10,8 @@ const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 const themeScript = `(function(){var t;try{t=localStorage.getItem("cv.theme")}catch(e){}document.documentElement.dataset.theme=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light"})()`;
 
 export const metadata: Metadata = {
-  title: "ContraVault Estimate",
-  description: "Ask anything about the 1527 Lincoln priced BOM and estimate, by chat or by call.",
+  title: "Timmy",
+  description: "Meet Timmy. Ask anything about the 1527 Lincoln priced BOM and estimate, by chat or by call.",
 };
 export const viewport: Viewport = {
   themeColor: [

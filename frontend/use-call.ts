@@ -135,7 +135,7 @@ export function useCall(ask: Ask) {
     voice.onIdle = () => listen();
     setStartedAt(Date.now());
     setPhase("speaking");
-    const hello = "Hi, I have the Lincoln estimate open. What would you like to know?";
+    const hello = "Hi, I'm Timmy. What would you like to know about the estimate?";
     setCaption(hello);
     voice.open();
     voice.push(hello);

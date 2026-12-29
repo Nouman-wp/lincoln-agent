@@ -9,7 +9,30 @@ import { Code, CopyButton } from "./code";
 import { Companion, type Mood } from "./companion";
 import { Icon } from "./icons";
 
-const LABEL: Record<string, string> = { run_sql: "Queried the workbook", search_items: "Searched the items", read_rows: "Read rows" };
+const LABEL: Record<string, string> = {
+  run_sql: "Queried the workbook",
+  search_items: "Searched the items",
+  read_rows: "Read rows",
+  remember: "Saved a note about you",
+  forget: "Removed a note",
+  search_past_chats: "Looked through your past chats",
+};
+
+const ACTION: Record<string, [Mood, string]> = {
+  search_items: ["searching", "Searching the items"],
+  search_past_chats: ["searching", "Looking through past chats"],
+  remember: ["noting", "Making a note"],
+  forget: ["noting", "Updating my notes"],
+};
+
+/** What Timmy is doing for a message, taken from the agent's real steps. */
+export function activity(m: Message): [Mood, string] {
+  if (m.error) return ["error", ""];
+  if (!m.pending) return ["idle", ""];
+  const step = m.steps?.at(-1);
+  if (step) return ACTION[step.tool] ?? ["working", "Reading the results"];
+  return m.content ? ["working", ""] : ["thinking", "Thinking"];
+}
 
 const show = (key: string, v: string | number | null) =>
   typeof v === "number" && !/^(line|excel_row|first_line|id)$/.test(key) ? v.toLocaleString("en-US", { maximumFractionDigits: 4 }) : (v ?? "");
@@ -28,9 +51,9 @@ function Work({ steps }: { steps: Step[] }) {
         {steps.map((s, i) => (
           <div key={i} className="space-y-2.5">
             <p className="text-soft">
-              {LABEL[s.tool] ?? s.tool}. {s.error ? `This attempt failed: ${s.error}` : `${s.total.toLocaleString()} ${s.total === 1 ? "row" : "rows"} in ${s.ms} ms.`}
+              {LABEL[s.tool] ?? s.tool}. {s.error ? `This attempt failed: ${s.error}` : /remember|forget/.test(s.tool) ? "" : `${s.total.toLocaleString()} ${s.total === 1 ? "row" : "rows"} in ${s.ms} ms.`}
             </p>
-            {s.input.sql ? <Code language="sql" text={pretty(String(s.input.sql))} /> : <Code text={String(s.input.query ?? `${s.input.tab}, rows ${s.input.from_row} to ${s.input.to_row}`)} />}
+            {s.input.sql ? <Code language="sql" text={pretty(String(s.input.sql))} /> : <Code text={String(s.input.query ?? s.input.fact ?? (s.input.id && `Note ${s.input.id}`) ?? `${s.input.tab}, rows ${s.input.from_row} to ${s.input.to_row}`)} />}
             {s.rows.length > 0 && (
               <div className="max-h-72 overflow-auto">
                 <table className="data">
@@ -62,9 +85,9 @@ type Props = { m: Message; last: boolean; mood: Mood; busy: boolean; onRegenerat
 
 export const MessageView = memo(function MessageView({ m, last, mood, busy, onRegenerate }: Props) {
   if (m.role === "user")
-    return <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-raised px-4 py-2.5 leading-relaxed">{m.content}</div>;
+    return <div className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-raised px-4 py-2.5 leading-relaxed">{m.content}</div>;
 
-  const status = !m.pending ? "" : m.content ? "" : m.steps?.length ? "Reading the results" : "Thinking";
+  const status = m.content ? "" : activity(m)[1];
   return (
     <div className="group/msg">
       {m.content && (
@@ -75,8 +98,8 @@ export const MessageView = memo(function MessageView({ m, last, mood, busy, onRe
       {m.stopped && !m.content && <p className="text-soft">Stopped before an answer.</p>}
       {!m.pending && !!m.steps?.length && !!m.content && <Work steps={m.steps} />}
       {last && (
-        <div className="mt-4 flex min-h-9 items-center gap-3">
-          <Companion mood={mood} className="w-14 shrink-0" />
+        <div className="mt-3 flex items-center gap-3">
+          <Companion mood={mood} className="-ml-1.5 h-[76px] shrink-0" />
           {status && <p role="status" className="appear text-soft">{status}</p>}
           {m.error && <p role="alert" className="rise text-danger">{m.error}</p>}
         </div>
@@ -86,7 +109,7 @@ export const MessageView = memo(function MessageView({ m, last, mood, busy, onRe
         <div className={`mt-1.5 flex flex-wrap items-center gap-1 text-[13px] text-soft ${last ? "appear" : "opacity-0 transition-opacity focus-within:opacity-100 group-hover/msg:opacity-100 [@media(hover:none)]:opacity-100"}`}>
           {m.content && <CopyButton text={m.content} className="-ml-2" />}
           {last && (
-            <button type="button" disabled={busy} onClick={onRegenerate} className={`flex items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-hover hover:text-ink ${m.content ? "" : "-ml-2"}`}>
+            <button type="button" disabled={busy} onClick={onRegenerate} className={`flex items-center glass gap-1.5 px-2 py-1.5 hover:text-ink ${m.content ? "" : "-ml-2"}`}>
               <Icon name="redo" size={15} /> {m.error || !m.content ? "Try again" : "Regenerate"}
             </button>
           )}
