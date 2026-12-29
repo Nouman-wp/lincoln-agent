@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GREETING } from "@/agent/types";
 import { clean, createRecognition, hesitating, meaningful, RESUMED, Speaker, VoiceActivity, type Recognition } from "./speech";
+import { spoken, wantsExact } from "./spoken";
 
 export type Phase = "idle" | "listening" | "thinking" | "speaking";
 type Ask = (question: string, onText: (t: string) => void, signal: AbortSignal) => Promise<string | null>;
@@ -61,20 +62,24 @@ export function useCall(ask: Ask) {
     request.current = abort;
     const voice = speaker.current!;
     voice.open();
-    let spoken = "";
-    const filler = setTimeout(() => !spoken && voice.say("One sec, let me look."), FILLER_AFTER_MS);
+    const exact = (voice.exact = wantsExact(heard.current.text));
+    const show = (s: string) => setCaption(exact ? s : spoken(s));
+    let said = "";
+    const filler = setTimeout(() => !said && voice.say("One sec, let me look."), FILLER_AFTER_MS);
     const error = await askRef.current(
       heard.current.text,
       (t) => {
         if (abort.signal.aborted) return;
-        spoken += t;
-        setCaption(clean(spoken));
+        said += t;
+        // A figure at the very end may still be arriving, so it waits for the next words.
+        show(clean(said).replace(/\$?\d[\d,.]*\s*\w*$/, ""));
         voice.push(t);
       },
       abort.signal,
     );
     clearTimeout(filler);
     if (abort.signal.aborted) return;
+    show(clean(said));
     if (error) {
       setCaption(error);
       voice.push(` ${error}`);

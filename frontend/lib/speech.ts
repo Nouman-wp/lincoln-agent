@@ -1,4 +1,5 @@
 import { GREETING, SPEECH_RATE } from "@/agent/types";
+import { spoken } from "./spoken";
 
 /** Minimal types for the browser speech recognition API. */
 export type RecognitionEvent = { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> };
@@ -110,6 +111,8 @@ export class Speaker {
   private queue: Line[] = [];
   private playing = false;
   private closed = true;
+  /** Read figures digit for digit instead of rounding them. */
+  exact = false;
   private turn = new AbortController();
   private context = new AudioContext();
   private sources = new Set<AudioBufferSourceNode>();
@@ -137,7 +140,7 @@ export class Speaker {
     if (!this.playing) this.onIdle();
   }
   say(text: string) {
-    const line = clean(text);
+    const line = this.exact ? clean(text) : spoken(clean(text));
     if (!line) return;
     this.queue.push({ text: line, audio: this.load(line, this.turn.signal) });
     if (!this.playing) void this.play(this.turn.signal);
