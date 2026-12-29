@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { GREETING } from "@/agent/types";
 import { clean, createRecognition, hesitating, meaningful, RESUMED, Speaker, VoiceActivity, type Recognition } from "./speech";
 
 export type Phase = "idle" | "listening" | "thinking" | "speaking";
@@ -13,7 +14,6 @@ const HESITATION_MS = 3200;
 /** Steady background noise can't hold a turn open for longer than this. */
 const MAX_HOLD_MS = 9000;
 const FILLER_AFTER_MS = 2500;
-const GREETING = "Hey, it's Timmy. What do you want to know about the estimate?";
 
 const words = (s: string) => meaningful(s).split(" ").filter(Boolean).length;
 

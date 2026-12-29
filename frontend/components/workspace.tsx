@@ -10,6 +10,7 @@ import { Composer } from "./composer";
 import { Icon, IconButton } from "./icons";
 import { activity, MessageView } from "./message";
 import { Sidebar } from "./sidebar";
+import { warmGreeting } from "../lib/speech";
 import { useCall } from "../lib/use-call";
 
 const EXAMPLES = [
@@ -67,6 +68,7 @@ export default function Workspace() {
     media.addEventListener("change", onResize);
     void fetch("/api/chat").catch(() => {});
     window.speechSynthesis?.getVoices();
+    warmGreeting();
     return () => {
       clearTimeout(settle);
       window.removeEventListener("popstate", fromUrl);

@@ -15,3 +15,8 @@ export type AgentEvent =
 
 export type Turn = { role: "user" | "assistant"; content: string };
 export type Mode = "chat" | "voice";
+
+/** Timmy's first words on a call. */
+export const GREETING = "Hey, it's Timmy. What do you want to know about the estimate?";
+/** Samples per second of generated speech. */
+export const SPEECH_RATE = 24_000;

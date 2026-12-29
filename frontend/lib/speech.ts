@@ -1,3 +1,5 @@
+import { GREETING, SPEECH_RATE } from "@/agent/types";
+
 /** Minimal types for the browser speech recognition API. */
 export type RecognitionEvent = { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> };
 export type Recognition = {
@@ -91,9 +93,16 @@ function pickVoice() {
   return voices.sort((a, b) => score(b) - score(a))[0];
 }
 
+/** Fetches the greeting early, so a call opens without a wait. */
+export const warmGreeting = () => void fetch("/api/speech").then((r) => r.arrayBuffer()).catch(() => {});
+
 export const clean = (s: string) => s.replace(/[*_`#|>]/g, " ").replace(/\s+/g, " ").trim();
 
-type Line = { text: string; audio: Promise<AudioBuffer | null> };
+type Audio = ReadableStreamDefaultReader<Uint8Array>;
+type Line = { text: string; audio: Promise<Audio | null> };
+
+/** Head start before the first sound, so small network gaps are not heard. */
+const LEAD_S = 0.12;
 
 /** Speaks text sentence by sentence while it is still arriving. */
 export class Speaker {
@@ -103,7 +112,7 @@ export class Speaker {
   private closed = true;
   private turn = new AbortController();
   private context = new AudioContext();
-  private source?: AudioBufferSourceNode;
+  private sources = new Set<AudioBufferSourceNode>();
   // One failure keeps the browser's voice for the whole call, so it never changes midway.
   private studio = true;
   onIdle: () => void = () => {};
@@ -140,8 +149,8 @@ export class Speaker {
     this.buffer = "";
     this.playing = false;
     this.closed = true;
-    this.source?.stop();
-    this.source = undefined;
+    this.sources.forEach((s) => s.stop());
+    this.sources.clear();
     speechSynthesis.cancel();
   }
   dispose() {
@@ -152,8 +161,10 @@ export class Speaker {
   private async load(text: string, signal: AbortSignal) {
     if (!this.studio) return null;
     try {
-      const res = await fetch("/api/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 600) }), signal });
-      if (res.status === 200) return await this.context.decodeAudioData(await res.arrayBuffer());
+      const res = await (text === GREETING
+        ? fetch("/api/speech", { signal })
+        : fetch("/api/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 600) }), signal }));
+      if (res.status === 200 && res.body) return res.body.getReader();
     } catch {}
     if (!signal.aborted) this.studio = false;
     return null;
@@ -164,22 +175,45 @@ export class Speaker {
     for (let line; (line = this.queue.shift()); ) {
       const audio = await line.audio;
       if (signal.aborted) return;
-      await (audio && this.studio ? this.playAudio(audio) : this.speak(line.text));
+      await (audio && this.studio ? this.playAudio(audio, signal) : this.speak(line.text));
       if (signal.aborted) return;
     }
     this.playing = false;
     if (this.closed) this.onIdle();
   }
-  private playAudio(audio: AudioBuffer) {
-    return new Promise<void>((resolve) => {
-      const source = (this.source = this.context.createBufferSource());
-      source.buffer = audio;
-      source.connect(this.context.destination);
-      source.onended = () => resolve();
-      void this.context.resume();
-      source.start();
-      this.onStart();
-    });
+  /** Plays raw audio while it is still downloading. */
+  private async playAudio(audio: Audio, signal: AbortSignal) {
+    const { context } = this;
+    void context.resume();
+    let next = 0;
+    let odd = new Uint8Array(0);
+    try {
+      for (let part; !(part = await audio.read()).done; ) {
+        if (signal.aborted) return;
+        // A sample is two bytes, and a chunk can end halfway through one.
+        const bytes = new Uint8Array(odd.length + part.value.length);
+        bytes.set(odd);
+        bytes.set(part.value, odd.length);
+        const count = bytes.length >> 1;
+        odd = bytes.slice(count * 2);
+        if (!count) continue;
+        const view = new DataView(bytes.buffer);
+        const buffer = context.createBuffer(1, count, SPEECH_RATE);
+        const samples = buffer.getChannelData(0);
+        for (let i = 0; i < count; i++) samples[i] = view.getInt16(i * 2, true) / 32768;
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        source.onended = () => this.sources.delete(source);
+        this.sources.add(source);
+        if (!next) this.onStart();
+        next = Math.max(next, context.currentTime + (next ? 0.02 : LEAD_S));
+        source.start(next);
+        next += buffer.duration;
+      }
+    } catch {}
+    const left = (next - context.currentTime) * 1000;
+    if (left > 0 && !signal.aborted) await new Promise((r) => setTimeout(r, left));
   }
   private speak(text: string) {
     return new Promise<void>((resolve) => {
