@@ -169,12 +169,12 @@ export default function Workspace() {
               stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
               setAtEnd(stick.current);
             }}
-            className={`min-h-0 basis-0 overflow-y-auto ${empty ? "flex grow-[1.5] flex-col [&>*]:mt-auto" : "-mb-16 grow"}`}
+            className={`min-h-0 basis-0 ${empty ? "flex grow-[1.5] flex-col justify-end overflow-hidden max-sm:grow" : "-mb-16 grow overflow-y-auto"}`}
           >
             {empty ? (
-              <div className="mx-auto w-full max-w-3xl px-4 pb-7 text-center sm:px-6">
-                <Companion mood={input ? "listening" : greeting ? "greeting" : "idle"} className="rise mx-auto h-[min(23vh,180px)]" />
-                <h2 className="rise mt-5 text-balance text-[clamp(1.6rem,4vw,2.25rem)] font-medium leading-tight tracking-[-0.02em]">{user ? `Hi ${user.name.split(" ")[0]}, what` : "Hi, I’m Timmy. What"} do you want to know about 1527 Lincoln?</h2>
+              <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-col px-4 pb-7 text-center sm:px-6">
+                <Companion mood={input ? "listening" : greeting ? "greeting" : "idle"} className="rise mx-auto h-[min(23vh,180px)] min-h-0 shrink" />
+                <h2 className="rise mt-5 shrink-0 text-balance text-[clamp(1.6rem,4vw,2.25rem)] font-medium leading-tight tracking-[-0.02em]">{user ? `Hi ${user.name.split(" ")[0]}, what` : "Hi, I’m Timmy. What"} do you want to know about 1527 Lincoln?</h2>
               </div>
             ) : (
               <div key={activeId} className="appear mx-auto max-w-3xl space-y-8 px-4 pb-24 pt-4 sm:px-6">
