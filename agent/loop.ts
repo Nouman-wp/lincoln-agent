@@ -1,9 +1,9 @@
 import type { Account } from "@/backend/account";
 import { streamText, type ModelMessage, type ToolCallPart, type ToolResultPart } from "ai";
 import { providers, type Provider } from "./models";
-import { unsupported } from "./figures";
+import { omits, unsupported } from "./figures";
 import { personalPrompt, systemPrompt } from "./prompt";
-import { forModel, memoryTools, runTool, tools } from "./tools";
+import { forModel, memoryTools, onlyNumber, runTool, tools } from "./tools";
 import type { AgentEvent, Mode, Step, Turn } from "./types";
 
 const MAX_STEPS = 5;
@@ -15,6 +15,15 @@ function waitFor(message: string) {
   const m = message.match(/try again in (?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i);
   if (!m) return undefined;
   return Number(m[1] ?? 0) * 60_000 + Number(m[2] ?? 0) * (m[3] === "ms" ? 1 : 1000);
+}
+
+/** What is wrong with the figures in an answer, or "" when they match the data. */
+function problem(answer: string, evidence: string, found: (number | undefined)[]) {
+  const invented = unsupported(answer, evidence);
+  if (invented.length) return `${invented.join(", ")} is not in the results.`;
+  // With a single one-number result, that number is what was asked for.
+  if (found.length === 1 && found[0] !== undefined && omits(answer, found[0])) return `The query returned ${found[0]}, but the answer does not say so.`;
+  return "";
 }
 
 export type Trace = { name: string; kind: "llm" | "tool"; start: number; end: number; input: unknown; output: unknown };
@@ -42,10 +51,12 @@ async function* callModel(p: Provider, mode: Mode, messages: ModelMessage[], las
     providerOptions: p.options as never,
     onError: () => {},
   });
+  // Typed answers are held until complete so their figures can be checked. Calls need words early.
+  const hold = p.hold || mode === "chat";
   let held = "";
   for await (const part of result.stream) {
     if (part.type === "text-delta") {
-      if (p.hold) held += part.text;
+      if (hold) held += part.text;
       else yield { text: part.text };
     }
     else if (part.type === "tool-call")
@@ -70,6 +81,8 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
   let retried = false;
   let waited = false;
   let rechecked = false;
+  /** Every result so far, as a single number where it is one. */
+  const found: (number | undefined)[] = [];
   let clearsIn = Infinity;
   let firstMs = 0;
 
@@ -77,7 +90,7 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
     const last = step === MAX_STEPS - 1;
     let text = "";
     let calls: ToolCallPart[] = [];
-    let wrong: string[] = [];
+    let wrong = "";
     const t0 = Date.now();
     if (last) messages.push({ role: "user", content: "Answer now from the results above. If they do not contain it, say so." });
 
@@ -86,8 +99,8 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
       try {
         for await (const chunk of callModel(p, mode, messages, last, active < queue.length - 1, signal, account)) {
           if ("text" in chunk) {
-            if (p.hold && mode === "chat" && !rechecked && !last) wrong = unsupported(chunk.text, `${systemPrompt(mode, false)} ${JSON.stringify(messages)}`);
-            if (wrong.length) {
+            if (mode === "chat" && !rechecked && !last) wrong = problem(chunk.text, `${systemPrompt(mode, false)} ${JSON.stringify(messages)}`, found);
+            if (wrong) {
               text = chunk.text;
               continue;
             }
@@ -131,11 +144,11 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
     }
     trace.push({ name: queue[active].id, kind: "llm", start: t0, end: Date.now(), input: messages.slice(-2), output: { text, calls } });
 
-    if (wrong.length && !calls.length) {
+    if (wrong && !calls.length) {
       rechecked = true;
       messages.push(
         { role: "assistant", content: text },
-        { role: "user", content: `${wrong.join(", ")} is not in the results. Write the answer again with the exact figures, querying again if needed. Do not mention this correction.` },
+        { role: "user", content: `${wrong} Write the answer again with the exact figures, querying again if needed. Do not mention this correction.` },
       );
       continue;
     }
@@ -155,6 +168,7 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
       try {
         const out = await runTool(call.toolName, call.input, account);
         value = forModel(out);
+        found.push(onlyNumber(out));
         done.rows = out.rows.slice(0, 20);
         done.total = out.total;
       } catch (error) {

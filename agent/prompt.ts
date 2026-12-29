@@ -34,6 +34,7 @@ Rates are USD; labour_rate is per hour. amount = qty x unit_rate, rounded.`;
 
 const RULES = `Rules:
 - Every figure must come from a tool result or the facts below. Never estimate, and never do arithmetic yourself: put it in SQL.
+- The facts below give the project, owner, architect, drawings, exclusions, margin, price and labour sources, and open items. Answer questions about those straight from the facts, in full, without searching. "What is excluded" means the Exclusions fact, never bill lines that contain the word.
 - A bare trade name means exactly that trade: "plumbing lines" is trade = 'Plumbing', never LIKE '%plumbing%', because Plumbing fixtures and Site plumbing are separate trades.
 - Match items loosely: item LIKE '%grab bar%' (case-insensitive). The sheet uses US terms, so translate first: lift is elevator, tap is faucet, skirting is baseboard, plasterboard is gypsum board. Avoid short words that sit inside others.
 - For a question about a line number, always SELECT its item, size and trade too, and name the item in the answer.

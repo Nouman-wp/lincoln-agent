@@ -11,7 +11,7 @@ export const tools = {
   }),
   search_items: tool({
     description:
-      "Full-text search over BOM items, sizes, specs, trades, drawings and notes. Use when you are unsure how the sheet words something. Try synonyms.",
+      "Full-text search over BOM items, sizes, specs, trades, drawings and notes, and the notes on the Estimate and Sources tabs. Use when you are unsure how the sheet words something. Try synonyms.",
     inputSchema: z.object({ query: z.string().describe("A few keywords, e.g. 'grab bar stainless'") }),
   }),
   read_rows: tool({
@@ -43,6 +43,16 @@ export const memoryTools = {
 };
 export type ToolOutput = { rows: Row[]; total: number; note?: string };
 
+/** Rows of the Estimate and Sources tabs that contain every word. */
+function searchNotes(words: string[]) {
+  const text = "group_concat(value, ': ')";
+  return all(
+    `SELECT tab, excel_row, ${text} AS text FROM (SELECT * FROM sheet_text WHERE tab IN ('Estimate', 'Sources') ORDER BY rowid)
+     GROUP BY tab, excel_row HAVING ${words.map(() => `${text} LIKE ?`).join(" AND ")} ORDER BY tab DESC, excel_row LIMIT 5`,
+    ...words.map((w) => `%${w}%`),
+  );
+}
+
 function search(query: string): ToolOutput {
   const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
   if (!words.length) return { rows: [], total: 0 };
@@ -50,12 +60,14 @@ function search(query: string): ToolOutput {
       ROUND(SUM(b.amount), 2) AS amount, MIN(b.line) AS first_line
     FROM bom_fts f JOIN bom b ON b.line = f.rowid WHERE bom_fts MATCH ?
     GROUP BY b.trade, b.item, b.size, b.spec, b.unit ORDER BY MIN(f.rank) LIMIT 20`;
+  const notes = searchNotes(words);
   const count = "SELECT COUNT(*) AS n FROM bom_fts WHERE bom_fts MATCH ?";
   for (const [joiner, note] of [[" AND ", undefined], [" OR ", "No line has every word; these match some."]] as const) {
     const match = words.map((w) => `"${w}"*`).join(joiner);
     const rows = all(sql, match);
-    if (rows.length) return { rows, total: Number(all(count, match)[0].n), note };
+    if (rows.length) return { rows: [...notes, ...rows], total: Number(all(count, match)[0].n) + notes.length, note };
   }
+  if (notes.length) return { rows: notes, total: notes.length };
   return { rows: [], total: 0, note: "Nothing found. Try another word for it." };
 }
 
@@ -103,6 +115,12 @@ export async function runTool(name: string, input: unknown, account?: Account): 
   }
 }
 
+/** The figure, when a result is a single number. */
+export function onlyNumber({ rows, total }: ToolOutput) {
+  const values = total === 1 && rows.length === 1 ? Object.values(rows[0]) : [];
+  return values.length === 1 && typeof values[0] === "number" ? values[0] : undefined;
+}
+
 /** Compact form for the model: header once, long text trimmed. */
 export function forModel({ rows, total, note }: ToolOutput) {
   if (!rows.length) return note ?? "0 rows";
@@ -110,6 +128,9 @@ export function forModel({ rows, total, note }: ToolOutput) {
     if (typeof v === "number") return Number(v.toFixed(4));
     return typeof v === "string" && v.length > 400 ? `${v.slice(0, 400)}...` : v;
   };
+  // A row count above a single result reads like the answer, so it is left out.
+  if (total === 1 && rows.length === 1)
+    return [note, ...Object.entries(rows[0]).map(([k, v]) => `${k}: ${v === null ? "blank" : cut(v)}`)].filter(Boolean).join("\n").slice(0, 12000);
   const same = rows.every((r) => Object.keys(r).join() === Object.keys(rows[0]).join());
   const body = same
     ? [Object.keys(rows[0]), ...rows.map((r) => Object.values(r).map(cut))].map((r) => JSON.stringify(r)).join("\n")

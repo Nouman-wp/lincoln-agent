@@ -31,7 +31,7 @@ Timmy answers questions about one Excel workbook: the priced bill of materials (
 
 ## Features
 
-- **Chat** with answers that appear as they are written, plus tables where they help.
+- **Chat** with answers whose figures are checked against the data before they appear, plus tables where they help.
 - **Voice calls** in the browser. Timmy waits until you finish, and says "about 1.9 million dollars" instead of reading out every digit.
 - **Visible working.** "How I got this" shows the query and the rows behind an answer.
 - **Model fallback.** If one AI model fails, is slow or hits its limit, the next takes over.
@@ -43,7 +43,7 @@ Timmy answers questions about one Excel workbook: the priced bill of materials (
 
 - **The workbook database ships inside the app**, so a query is a local file read, not a network call.
 - **Secret keys stay on the server.** The browser only gets the Supabase URL and publishable key, which are meant to be public.
-- **There is no agent framework.** The loop is hand-written in [`loop.ts`](agent/loop.ts#L61) on top of the Vercel AI SDK.
+- **There is no agent framework.** The loop is hand-written in [`loop.ts`](agent/loop.ts#L72) on top of the Vercel AI SDK.
 
 ## How a question is answered
 
@@ -67,9 +67,9 @@ flowchart TD
     E -- "Wants data" --> G["Run a tool"]
     G --> H["Read lincoln.db, read-only"]
     H -- "Rows, or an error to fix<br/>(5 rounds at most)" --> E
-    E -- "Writes an answer" --> I{"Typed answer from<br/>a backup model?"}
+    E -- "Writes an answer" --> I{"Typed answer?"}
     I -- No --> Z
-    I -- Yes --> J{"Every dollar figure<br/>found in the data?"}
+    I -- Yes --> J{"Figures match<br/>the data?"}
     J -- Yes --> Z
     J -- "No, sent back once" --> E
     Z -.-> L["LangSmith trace,<br/>sent after the answer"]
@@ -82,11 +82,11 @@ flowchart TD
 | Rate limit per visitor | [`backend/limit.ts:4`](backend/limit.ts#L4) |
 | Notes and recent chats | [`backend/account.ts:9`](backend/account.ts#L9) |
 | Saved answers | [`backend/chat.ts:22`](backend/chat.ts#L22) |
-| Agent loop | [`agent/loop.ts:61`](agent/loop.ts#L61) |
+| Agent loop | [`agent/loop.ts:72`](agent/loop.ts#L72) |
 | Model order | [`agent/models.ts:9`](agent/models.ts#L9) |
 | Tools | [`agent/tools.ts:6`](agent/tools.ts#L6) |
 | SQL safety check | [`backend/db.ts:31`](backend/db.ts#L31) |
-| Dollar check | [`agent/figures.ts:6`](agent/figures.ts#L6) |
+| Figure check | [`agent/figures.ts:13`](agent/figures.ts#L13) |
 
 ## Tech stack
 
@@ -96,7 +96,7 @@ Each name links to the official site, and each file link opens the exact line wh
 
 | Technology | Type | What it does here | Where in the code |
 |---|---|---|---|
-| [Vercel AI SDK](https://ai-sdk.dev) 7 | SDK | Calls the models, streams words, handles tool calls | [`agent/loop.ts:25`](agent/loop.ts#L25)<br>[`agent/tools.ts:7`](agent/tools.ts#L7) |
+| [Vercel AI SDK](https://ai-sdk.dev) 7 | SDK | Calls the models, streams words, handles tool calls | [`agent/loop.ts:34`](agent/loop.ts#L34)<br>[`agent/tools.ts:7`](agent/tools.ts#L7) |
 | [Groq](https://console.groq.com/docs) | API | Runs GPT-OSS 120B, then Qwen 3.8 27B, then GPT-OSS 20B | [`agent/models.ts:21`](agent/models.ts#L21) |
 | [Claude API](https://platform.claude.com/docs) | API | Claude Haiku 5.5, tried first if a key is added. Not active today | [`agent/models.ts:12`](agent/models.ts#L12) |
 | [LangSmith](https://docs.langchain.com/langsmith) | SDK | Records each step so answers can be inspected | [`backend/trace.ts:10`](backend/trace.ts#L10) |
@@ -128,7 +128,7 @@ lincoln-agent/
 │   ├── models.ts             Which models are used, and in what order
 │   ├── prompt.ts             Instructions, table descriptions and key facts
 │   ├── tools.ts              SQL, item search, row reading and memory tools
-│   ├── figures.ts            Checks dollar figures against the data
+│   ├── figures.ts            Checks figures against the data
 │   ├── types.ts              Shared types and the call greeting
 │   └── evals/
 │       ├── questions.json    42 test questions with known answers
@@ -253,7 +253,7 @@ On Groq's free plan, the script can send questions too quickly. "Too many questi
 
 ## Limits
 
-- **The dollar check has gaps.** It covers typed answers from the backup models, not the main model or voice calls.
+- **The figure check has gaps.** It covers typed answers, not voice calls, and sends an answer back only once. It looks at exact dollar amounts, numbers with thousands separators, and queries that return a single number.
 - **Groq's free plan** allows about 100 requests a day for each model, and most questions need two.
 - **Voice calls need Chrome or Edge.**
 - **The live app is public.** Anyone with the link can ask about the figures in the workbook.
