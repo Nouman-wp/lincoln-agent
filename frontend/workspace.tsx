@@ -23,6 +23,8 @@ export default function Workspace() {
   const chats = useChats();
   const [activeId, setActiveId] = useState("");
   const [ready, setReady] = useState(false);
+  // Layout only glides after the first view is in place, not while restoring it.
+  const [settled, setSettled] = useState(false);
   const [open, setOpen] = useState(true);
   const [input, setInput] = useState("");
   const [done, setDone] = useState("");
@@ -52,6 +54,7 @@ export default function Workspace() {
     fromUrl();
     setOpen(!phone() && localStorage.getItem(SIDEBAR_KEY) !== "closed");
     setReady(true);
+    const settle = setTimeout(() => setSettled(true), 150);
     if (!phone()) box.current?.focus();
     window.addEventListener("popstate", fromUrl);
     const media = matchMedia("(max-width: 767px)");
@@ -60,6 +63,7 @@ export default function Workspace() {
     void fetch("/api/chat").catch(() => {});
     window.speechSynthesis?.getVoices();
     return () => {
+      clearTimeout(settle);
       window.removeEventListener("popstate", fromUrl);
       media.removeEventListener("change", onResize);
     };
@@ -170,7 +174,7 @@ export default function Workspace() {
             <Composer box={box} value={input} busy={busy} onChange={setInput} onSend={() => submit(input)} onStop={() => stop(activeId)} onCall={call.start} />
           </div>
 
-          <div className={`shrink-0 basis-0 overflow-hidden transition-[flex-grow] duration-500 ease-glide ${empty ? "grow" : "grow-0"}`}>
+          <div className={`shrink-0 basis-0 overflow-hidden ${settled ? "transition-[flex-grow] duration-500 ease-glide" : ""} ${empty ? "grow" : "grow-0"}`}>
             {empty && (
               <ul className="rise mx-auto grid max-w-3xl gap-x-6 px-4 pt-4 sm:grid-cols-2 sm:px-8">
                 {EXAMPLES.map((q) => (
