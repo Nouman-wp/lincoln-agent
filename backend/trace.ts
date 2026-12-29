@@ -1,5 +1,5 @@
 import { Client, RunTree } from "langsmith";
-import type { Trace } from "./loop";
+import type { Trace } from "@/agent/loop";
 
 /** Sends a finished run to LangSmith. Called after the response, so it never delays an answer. */
 export async function sendTrace(question: string, mode: string, answer: string, spans: Trace[], start: number, end: number) {

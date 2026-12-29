@@ -11,6 +11,7 @@
     "@ai-sdk/anthropic": "^4.0.129",
     "@ai-sdk/groq": "^4.0.102",
     "ai": "^7.1.22",
+    "highlight.js": "^11.13.0",
     "langsmith": "^0.16.2",
     "next": "16.5.3",
     "react": "19.3.1",

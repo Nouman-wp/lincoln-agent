@@ -1,4 +1,4 @@
-import { all } from "@/lib/db/client";
+import { all } from "@/backend/db";
 
 const money = (v: unknown) => `$${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const list = (rows: Record<string, unknown>[], f: (r: Record<string, unknown>) => string) => rows.map(f).join("; ");

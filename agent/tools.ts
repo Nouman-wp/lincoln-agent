@@ -1,6 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { all, runSelect, type Row } from "@/lib/db/client";
+import { all, runSelect, type Row } from "@/backend/db";
 
 export const tools = {
   run_sql: tool({

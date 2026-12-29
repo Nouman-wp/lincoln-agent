@@ -1,11 +1,13 @@
-import type { AgentEvent, Mode, Turn } from "./agent/types";
+import type { AgentEvent, Mode, Turn } from "@/agent/types";
+
+type Options = { mode: Mode; fresh?: boolean; signal: AbortSignal; onEvent: (e: AgentEvent) => void };
 
 /** Streams one answer from the server, calling onEvent for each line. */
-export async function ask(messages: Turn[], mode: Mode, signal: AbortSignal, onEvent: (e: AgentEvent) => void) {
+export async function ask(messages: Turn[], { mode, fresh, signal, onEvent }: Options) {
   const res = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, mode }),
+    body: JSON.stringify({ messages, mode, fresh }),
     signal,
   });
   if (!res.ok || !res.body) {
