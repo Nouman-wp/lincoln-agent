@@ -1,4 +1,4 @@
-import Workspace from "@/frontend/workspace";
+import Workspace from "../components/workspace";
 
 export default function Page() {
   return <Workspace />;

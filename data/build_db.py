@@ -3,7 +3,7 @@
 The workbook stores formulas without saved results, so every calculated column
 is worked out here with the same rounding the sheet uses.
 
-Usage: python scripts/build_db.py "<workbook.xlsx>"
+Usage: python data/build_db.py "<workbook.xlsx>"
 """
 import os
 import sqlite3
@@ -12,7 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import openpyxl
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "data", "lincoln.db")
+OUT = os.path.join(os.path.dirname(__file__), "lincoln.db")
 
 
 def num(v):

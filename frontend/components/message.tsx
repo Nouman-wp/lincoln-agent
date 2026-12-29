@@ -4,7 +4,7 @@ import { isValidElement, memo, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Step } from "@/agent/types";
-import type { Message } from "./chats";
+import type { Message } from "../lib/chats";
 import { Code, CopyButton } from "./code";
 import { Companion, type Mood } from "./companion";
 import { Icon } from "./icons";
@@ -92,7 +92,7 @@ export const MessageView = memo(function MessageView({ m, last, mood, busy, onRe
     <div className="group/msg">
       {m.content && (
         <div className="answer break-words">
-          <Markdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>{m.content}</Markdown>
+          <Markdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>{m.pending && m.content.split("**").length % 2 === 0 ? `${m.content.replace(/\*+$/, "")}**` : m.content}</Markdown>
         </div>
       )}
       {m.stopped && !m.content && <p className="text-soft">Stopped before an answer.</p>}

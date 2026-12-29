@@ -2,9 +2,9 @@
 
 import { useMemo, useRef, useState } from "react";
 import { AccountMenu } from "./account-menu";
-import { remove, rename, type Chat } from "./chats";
+import { remove, rename, type Chat } from "../lib/chats";
 import { Icon, IconButton, Logo, type IconName } from "./icons";
-import { setTheme, useTheme, type Theme } from "./theme";
+import { setTheme, useTheme, type Theme } from "../lib/theme";
 
 const DAY = 86_400_000;
 

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
@@ -7,7 +8,10 @@ let db: DatabaseSync | undefined;
 
 function open() {
   if (!db) {
-    db = new DatabaseSync(path.join(process.cwd(), "data", "lincoln.db"), { readOnly: true });
+    // Hosts start the server from either the repository root or the frontend folder.
+    const file = ["data", "../data"].map((d) => path.join(process.cwd(), d, "lincoln.db")).find((f) => existsSync(f));
+    if (!file) throw new Error("data/lincoln.db is missing.");
+    db = new DatabaseSync(file, { readOnly: true });
     db.exec("PRAGMA query_only = 1; PRAGMA mmap_size = 67108864; PRAGMA cache_size = -32000;");
   }
   return db;

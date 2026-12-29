@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { signIn, signOut, supabase, useAccount } from "./account";
-import { push } from "./chats";
+import { signIn, signOut, supabase, useAccount } from "../lib/account";
+import { push } from "../lib/chats";
 import { GoogleMark, Icon, IconButton } from "./icons";
 
 type Note = { id: number; fact: string };

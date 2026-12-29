@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
-import "@/frontend/styles.css";
+import "../styles.css";
 
-const sans = localFont({ src: "../frontend/fonts/satoshi.woff2", variable: "--font-satoshi", weight: "300 900" });
+const sans = localFont({ src: "../fonts/satoshi.woff2", variable: "--font-satoshi", weight: "300 900" });
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 /** Runs before first paint so the page never flashes the wrong theme. */

@@ -37,8 +37,7 @@
   --glass-hi: rgb(255 255 255 / 0.95);
   --glass-line: rgb(9 65 66 / 0.12);
   --glass-drop: rgb(9 65 66 / 0.12);
-  --sheen: rgb(32 226 132 / 0.2);
-  --wash: 0.13;
+  --sheen: rgb(9 65 66 / 0.07);
   --face: #0b1214;
   --code-key: #0b6e4f;
   --code-str: #8a4b12;
@@ -64,8 +63,7 @@
   --glass-hi: rgb(255 255 255 / 0.2);
   --glass-line: rgb(255 255 255 / 0.1);
   --glass-drop: rgb(0 0 0 / 0.4);
-  --sheen: rgb(32 226 132 / 0.17);
-  --wash: 0.1;
+  --sheen: rgb(255 255 255 / 0.09);
   --face: #262e33;
   --code-key: #5fe3a5;
   --code-str: #e9b27c;
@@ -88,14 +86,12 @@ a, summary { transition: color 180ms; }
 * { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 ::selection { background: color-mix(in srgb, var(--green) 35%, transparent); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 320ms; }
+::view-transition-group(call-figure) { animation: 460ms var(--ease-glide); }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes appear { from { opacity: 0; } }
 .rise { animation: rise 420ms var(--ease-glide) both; }
 .appear { animation: appear 260ms ease-out both; }
-
-/* A faint wash of brand colour, so the glass has something to refract. */
-.wash::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--wash); background: radial-gradient(48% 42% at 78% 12%, var(--green), transparent 70%), radial-gradient(52% 46% at 18% 92%, #1c9d95, transparent 70%); }
 
 /* Glass: controls turn into a lit pane under the pointer and settle when pressed. */
 @layer components {
@@ -166,6 +162,7 @@ a, summary { transition: color 180ms; }
 .fig-lens circle { fill: rgb(214 247 255 / 0.22); stroke: var(--prop); stroke-width: 4; } .fig-lens path { stroke: var(--prop); stroke-width: 6; stroke-linecap: round; }
 .fig[data-mood="working"] .fig-laptop, .fig[data-mood="noting"] :is(.fig-pad, .fig-pencil), .fig[data-mood="searching"] .fig-lens { opacity: 1; transform: none; }
 
+.fig[data-head] :is(.fig-shadow, .fig-body, .fig-arm, .fig-laptop, .fig-pad) { display: none; }
 .fig-all { animation: float 4.6s ease-in-out infinite; }
 .fig-tum { animation: breathe 4.6s ease-in-out infinite; }
 .fig .fig-tum { transform-origin: 0 84px; }

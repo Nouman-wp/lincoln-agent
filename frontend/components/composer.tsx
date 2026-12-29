@@ -5,9 +5,9 @@ import { Icon } from "./icons";
 
 const LIMIT = 1000;
 
-type Props = { box: RefObject<HTMLTextAreaElement | null>; value: string; busy: boolean; onChange: (v: string) => void; onSend: () => void; onStop: () => void; onCall: () => void };
+type Props = { box: RefObject<HTMLTextAreaElement | null>; value: string; busy: boolean; inCall: boolean; onChange: (v: string) => void; onSend: () => void; onStop: () => void; onCall: () => void };
 
-export function Composer({ box, value, busy, onChange, onSend, onStop, onCall }: Props) {
+export function Composer({ box, value, busy, inCall, onChange, onSend, onStop, onCall }: Props) {
   return (
     <form
       onSubmit={(e) => {
@@ -34,7 +34,7 @@ export function Composer({ box, value, busy, onChange, onSend, onStop, onCall }:
         className="field-sizing-content block max-h-52 min-h-11 w-full resize-none bg-transparent px-2.5 py-2.5 leading-relaxed placeholder:text-soft"
       />
       <div className="flex items-center justify-between gap-3">
-        <button type="button" disabled={busy} onClick={onCall} className="flex h-9 items-center glass gap-2 px-2.5 text-[14px] text-soft hover:text-ink disabled:opacity-40">
+        <button type="button" disabled={busy || inCall} onClick={onCall} className="flex h-9 items-center glass gap-2 px-2.5 text-[14px] text-soft hover:text-ink disabled:opacity-40">
           <Icon name="phone" size={16} /> Call
         </button>
         <div className="flex items-center gap-3">

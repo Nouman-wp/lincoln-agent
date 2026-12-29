@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CallScreen } from "./call-screen";
-import { useAccount, watchAccount } from "./account";
-import { create, regenerate, send, setOwner, stop, useChats } from "./chats";
+import { flushSync } from "react-dom";
+import { CallBar, CallScreen } from "./call-screen";
+import { useAccount, watchAccount } from "../lib/account";
+import { create, regenerate, send, setOwner, stop, useChats } from "../lib/chats";
 import { Companion, type Mood } from "./companion";
 import { Composer } from "./composer";
 import { Icon, IconButton } from "./icons";
 import { activity, MessageView } from "./message";
 import { Sidebar } from "./sidebar";
-import { useCall } from "./use-call";
+import { useCall } from "../lib/use-call";
 
 const EXAMPLES = [
   "What are the five most expensive items?",
@@ -30,6 +31,7 @@ export default function Workspace() {
   const [input, setInput] = useState("");
   const [done, setDone] = useState("");
   const [atEnd, setAtEnd] = useState(true);
+  const [docked, setDocked] = useState(false);
   const [greeting, setGreeting] = useState(true);
   const { user } = useAccount();
   const active = useRef("");
@@ -148,14 +150,24 @@ export default function Workspace() {
   };
 
   const inCall = call.phase !== "idle";
+  const startCall = () => {
+    setDocked(false);
+    call.start();
+  };
+  /** Timmy glides between the full call and the docked bar. */
+  const dock = (next: boolean) => {
+    const set = () => flushSync(() => setDocked(next));
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(set);
+    else set();
+  };
   const mood: Mood = last && done === last.id ? "success" : last ? activity(last)[0] : "idle";
 
   return (
     <>
-      <div className={`flex h-dvh transition-opacity duration-300 ${ready ? "" : "opacity-0"}`} inert={inCall}>
+      <div className={`flex h-dvh transition-opacity duration-300 ${ready ? "" : "opacity-0"}`} inert={inCall && !docked}>
         <Sidebar chats={chats} activeId={activeId} open={open} onToggle={toggleSidebar} onNew={newChat} onSelect={(id) => { go(id); if (phone()) setOpen(false); }} />
 
-        <div className="wash relative flex min-w-0 flex-1 flex-col">
+        <div className="relative flex min-w-0 flex-1 flex-col">
           <header className="relative flex h-14 shrink-0 items-center gap-1 px-2.5">
             {!open && <IconButton name="panel" label="Open sidebar" onClick={toggleSidebar} />}
             {!open && <IconButton name="compose" label="New chat" onClick={newChat} />}
@@ -192,7 +204,8 @@ export default function Workspace() {
               </button>
             )}
             {call.problem && !inCall && <p role="alert" className="mb-2 text-sm text-danger">{call.problem}</p>}
-            <Composer box={box} value={input} busy={busy} onChange={setInput} onSend={() => submit(input)} onStop={() => stop(activeId)} onCall={call.start} />
+            {inCall && docked && <CallBar call={call} onExpand={() => dock(false)} />}
+            <Composer box={box} value={input} busy={busy} inCall={inCall} onChange={setInput} onSend={() => submit(input)} onStop={() => stop(activeId)} onCall={startCall} />
           </div>
 
           <div className={`shrink-0 basis-0 overflow-hidden ${settled ? "transition-[flex-grow] duration-500 ease-glide" : ""} ${empty ? "-mx-2 grow px-2 pb-4" : "grow-0"}`}>
@@ -207,7 +220,7 @@ export default function Workspace() {
           <p className="relative shrink-0 px-4 py-2.5 text-center text-[13px] text-soft">Every figure comes from the workbook.</p>
         </div>
       </div>
-      {inCall && <CallScreen call={call} />}
+      {inCall && !docked && <CallScreen call={call} onMinimize={() => dock(true)} />}
     </>
   );
 }

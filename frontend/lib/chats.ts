@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { Mode, Step, Turn } from "@/agent/types";
 import { ask } from "./api";
 import { supabase } from "./account";
+import { RESUMED } from "./speech";
 
 export type Message = {
   id: string;
@@ -190,11 +191,14 @@ export function remove(id: string) {
 
 export const stop = (id: string) => running.get(id)?.abort();
 
+function titleOf(question: string) {
+  const line = question.replace(/\s+/g, " ").trim();
+  return line.length > 48 ? `${line.slice(0, 47).trimEnd()}…` : line;
+}
+
 export function create(question: string) {
   const id = crypto.randomUUID();
-  const line = question.replace(/\s+/g, " ").trim();
-  const title = line.length > 48 ? `${line.slice(0, 47).trimEnd()}…` : line;
-  commit([{ id, title, updatedAt: Date.now(), messages: [] }, ...load()], id);
+  commit([{ id, title: titleOf(question), updatedAt: Date.now(), messages: [] }, ...load()], id);
   return id;
 }
 
@@ -255,7 +259,7 @@ export async function send(chatId: string, question: string, { mode = "chat", fr
   if (!chat || running.has(chatId)) return null;
   const abort = new AbortController();
   running.set(chatId, abort);
-  signal?.addEventListener("abort", () => abort.abort());
+  signal?.addEventListener("abort", () => abort.abort(signal.reason));
 
   const id = crypto.randomUUID();
   const turns: Turn[] = [...historyOf(chat.messages), { role: "user", content: question }];
@@ -264,6 +268,7 @@ export async function send(chatId: string, question: string, { mode = "chat", fr
     [
       {
         ...chat,
+        ...(voice && !chat.messages.length && { title: titleOf(question) }),
         updatedAt: Date.now(),
         dirty: true,
         messages: [
@@ -312,7 +317,9 @@ export async function send(chatId: string, question: string, { mode = "chat", fr
   }
   if (abort.signal.aborted) text.flush();
   await text.end();
-  patch(() => ({ ...finish, pending: false, ...(abort.signal.aborted ? { stopped: true } : error && { error }) }));
+  // On a call, a question that was still being asked is replaced by the full one.
+  if (abort.signal.reason === RESUMED) update(chatId, (c) => ({ ...c, messages: c.messages.filter((m) => m.id !== id && m.id !== `${id}-q`) }));
+  else patch(() => ({ ...finish, pending: false, ...(abort.signal.aborted ? { stopped: true } : error && { error }) }));
   running.delete(chatId);
   flush();
   void push();

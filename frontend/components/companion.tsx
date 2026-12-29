@@ -8,7 +8,7 @@ export type Mood = "idle" | "greeting" | "listening" | "thinking" | "working" | 
  * Timmy. His helmet is the two halves of the ContraVault mark, and he picks up
  * a laptop, magnifier or notepad depending on what the agent is really doing.
  */
-export function Companion({ mood = "idle", className = "" }: { mood?: Mood; className?: string }) {
+export function Companion({ mood = "idle", head, className = "" }: { mood?: Mood; head?: boolean; className?: string }) {
   const root = useRef<SVGSVGElement>(null);
 
   // He glances towards the pointer.
@@ -36,7 +36,7 @@ export function Companion({ mood = "idle", className = "" }: { mood?: Mood; clas
   }, []);
 
   return (
-    <svg ref={root} aria-hidden className={`fig ${className}`} data-mood={mood} viewBox="-74 -58 148 162">
+    <svg ref={root} aria-hidden className={`fig ${className}`} data-mood={mood} data-head={head} viewBox={head ? "-68 -46 136 92" : "-74 -58 148 162"}>
       <ellipse className="fig-shadow" cx="0" cy="98" rx="25" ry="4" />
       <g className="fig-all">
         <g className="fig-body">

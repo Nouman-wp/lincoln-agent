@@ -4,6 +4,7 @@ import { runAgent, type Trace } from "@/agent/loop";
 import { systemPrompt } from "@/agent/prompt";
 import { memoryTools } from "@/agent/tools";
 import { loadAccount } from "./account";
+import { limited } from "./limit";
 import { sendTrace } from "./trace";
 import type { AgentEvent } from "@/agent/types";
 
@@ -16,16 +17,6 @@ const Body = z.object({
 });
 
 const PER_MINUTE = 20;
-const hits = new Map<string, number[]>();
-
-function limited(ip: string) {
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
-  recent.push(now);
-  if (hits.size > 5000) hits.clear();
-  hits.set(ip, recent);
-  return recent.length > PER_MINUTE;
-}
 
 // The workbook never changes, so a first question can be answered from memory.
 const cache = new Map<string, AgentEvent[]>();
@@ -46,8 +37,7 @@ export async function POST(request: Request) {
   const question = messages.at(-1);
   if (question?.role !== "user" || question.content.length > 1000)
     return Response.json({ error: "Please keep questions under 1,000 characters." }, { status: 400 });
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
-  if (limited(ip)) return Response.json({ error: "Too many questions at once. Please wait a minute." }, { status: 429 });
+  if (limited(request, "chat", PER_MINUTE)) return Response.json({ error: "Too many questions at once. Please wait a minute." }, { status: 429 });
 
   const account = await loadAccount(request, chatId);
   // Shared answers are for guests only: a signed-in answer may be personal.

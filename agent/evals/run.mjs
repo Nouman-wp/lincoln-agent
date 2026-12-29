@@ -1,4 +1,4 @@
-// Usage: node evals/run.mjs [base url] [chat|voice]
+// Usage: node agent/evals/run.mjs [base url] [chat|voice]
 // Expected values were calculated from the workbook directly, not from the app's database.
 import { readFileSync } from "node:fs";
 
