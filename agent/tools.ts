@@ -106,7 +106,10 @@ export async function runTool(name: string, input: unknown, account?: Account): 
 /** Compact form for the model: header once, long text trimmed. */
 export function forModel({ rows, total, note }: ToolOutput) {
   if (!rows.length) return note ?? "0 rows";
-  const cut = (v: Row[string]) => (typeof v === "string" && v.length > 400 ? `${v.slice(0, 400)}...` : v);
+  const cut = (v: Row[string]) => {
+    if (typeof v === "number") return Number(v.toFixed(4));
+    return typeof v === "string" && v.length > 400 ? `${v.slice(0, 400)}...` : v;
+  };
   const same = rows.every((r) => Object.keys(r).join() === Object.keys(rows[0]).join());
   const body = same
     ? [Object.keys(rows[0]), ...rows.map((r) => Object.values(r).map(cut))].map((r) => JSON.stringify(r)).join("\n")

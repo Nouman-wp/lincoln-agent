@@ -1,6 +1,7 @@
 import type { Account } from "@/backend/account";
 import { streamText, type ModelMessage, type ToolCallPart, type ToolResultPart } from "ai";
 import { providers, type Provider } from "./models";
+import { unsupported } from "./figures";
 import { personalPrompt, systemPrompt } from "./prompt";
 import { forModel, memoryTools, runTool, tools } from "./tools";
 import type { AgentEvent, Mode, Step, Turn } from "./types";
@@ -44,8 +45,7 @@ async function* callModel(p: Provider, mode: Mode, messages: ModelMessage[], las
   let held = "";
   for await (const part of result.stream) {
     if (part.type === "text-delta") {
-      // This model can leave a stray thinking block in its text, so hold it back and clean it.
-      if (p.leaksThinking) held += part.text;
+      if (p.hold) held += part.text;
       else yield { text: part.text };
     }
     else if (part.type === "tool-call")
@@ -53,6 +53,7 @@ async function* callModel(p: Provider, mode: Mode, messages: ModelMessage[], las
     else if (part.type === "error") throw part.error;
     else if (part.type === "abort") throw new Error("The model took too long.");
   }
+  // Some models leave a stray thinking block in their text.
   const rest = held.split("</think>").at(-1)!.replace("<think>", "").trimStart();
   if (rest) yield { text: rest };
 }
@@ -68,6 +69,7 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
   let active = 0;
   let retried = false;
   let waited = false;
+  let rechecked = false;
   let clearsIn = Infinity;
   let firstMs = 0;
 
@@ -75,6 +77,7 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
     const last = step === MAX_STEPS - 1;
     let text = "";
     let calls: ToolCallPart[] = [];
+    let wrong: string[] = [];
     const t0 = Date.now();
     if (last) messages.push({ role: "user", content: "Answer now from the results above. If they do not contain it, say so." });
 
@@ -83,6 +86,11 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
       try {
         for await (const chunk of callModel(p, mode, messages, last, active < queue.length - 1, signal, account)) {
           if ("text" in chunk) {
+            if (p.hold && mode === "chat" && !rechecked && !last) wrong = unsupported(chunk.text, `${systemPrompt(mode, false)} ${JSON.stringify(messages)}`);
+            if (wrong.length) {
+              text = chunk.text;
+              continue;
+            }
             firstMs ||= performance.now() - started;
             text += chunk.text;
             yield { type: "text", text: chunk.text };
@@ -122,6 +130,15 @@ export async function* runAgent(turns: Turn[], mode: Mode, signal: AbortSignal, 
       }
     }
     trace.push({ name: queue[active].id, kind: "llm", start: t0, end: Date.now(), input: messages.slice(-2), output: { text, calls } });
+
+    if (wrong.length && !calls.length) {
+      rechecked = true;
+      messages.push(
+        { role: "assistant", content: text },
+        { role: "user", content: `${wrong.join(", ")} is not in the results. Write the answer again with the exact figures, querying again if needed. Do not mention this correction.` },
+      );
+      continue;
+    }
 
     if (!calls.length) {
       if (!text.trim()) yield { type: "error", message: "I could not work that one out. Try rephrasing it." };

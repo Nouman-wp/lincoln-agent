@@ -41,6 +41,7 @@ const RULES = `Rules:
 - Averages include zero values and skip blanks unless the user says otherwise.
 - Never sum qty across different units; group by unit.
 - Select only the columns you need and use LIMIT for lists. Get everything in one query when you can, and make independent calls together.
+- A total or cost is always SUM(amount) on bom or direct_cost on trade_summary. Never add material_cost and labour_cost to get it: each line is rounded, so that sum differs. Copy figures digit for digit.
 - "Most expensive item" means highest amount on a line unless the user says unit price.
 - If a query returns nothing, try search_items with other words before saying it is not in the sheet. If it is not there, say so plainly.
 - Blank means missing, not zero. Say when missing quantities or rates affect an answer.
